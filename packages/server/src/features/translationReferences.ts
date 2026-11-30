@@ -10,7 +10,8 @@ import type { Node } from 'web-tree-sitter';
 import type { TranslationIndex } from '../index/translationIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
-import { isStringNode, rangeContains, stringNodeReference } from '../parsing/stringReferences';
+import { isStringNode, positionInNode, rangeContains, stringNodeReference } from '../parsing/stringReferences';
+import { type Arguments, argument, phpArguments } from '../sources/php/phpArguments';
 
 export const DEFAULT_DOMAIN = 'messages';
 
@@ -32,25 +33,6 @@ export interface TranslationContext {
   projectRoot: string;
 }
 
-interface Arguments {
-  positional: Node[];
-  named: Map<string, Node>;
-}
-
-/** Arguments PHP : `argument` avec champ `name` facultatif ; la valeur est l'autre enfant nommé. */
-function phpArguments(args: Node): Arguments {
-  const result: Arguments = { positional: [], named: new Map() };
-  for (const arg of args.namedChildren) {
-    if (arg?.type !== 'argument') continue;
-    const name = arg.childForFieldName('name');
-    const value = arg.namedChildren.filter((c) => c !== null && c.id !== name?.id).at(-1);
-    if (!value) continue;
-    if (name) result.named.set(name.text, value);
-    else result.positional.push(value);
-  }
-  return result;
-}
-
 /** Arguments Twig : `argument` → [argument_name] argument_value. */
 function twigArguments(args: Node | null | undefined): Arguments {
   const result: Arguments = { positional: [], named: new Map() };
@@ -63,10 +45,6 @@ function twigArguments(args: Node | null | undefined): Arguments {
     else result.positional.push(value);
   }
   return result;
-}
-
-function argument(args: Arguments, index: number, name: string): Node | undefined {
-  return args.named.get(name) ?? args.positional[index];
 }
 
 interface Collector {
@@ -123,16 +101,6 @@ function twigDefaultDomain(parsers: Parsers, doc: ParsedDocument, c: Collector, 
   return domain;
 }
 
-/** Position dans le texte d'un nœud, à partir de son début. */
-function positionIn(node: Node, offset: number): Position {
-  const before = node.text.slice(0, offset);
-  const newline = before.lastIndexOf('\n');
-  const lines = before.split('\n').length - 1;
-  return newline < 0
-    ? { line: node.startPosition.row, character: node.startPosition.column + offset }
-    : { line: node.startPosition.row + lines, character: offset - newline - 1 };
-}
-
 /** Corps d'un `{% trans %}…{% endtrans %}` : la clé est le texte, espaces de bord retirés. */
 function transTagBody(statement: Node): Node | undefined {
   const directive = statement.parent;
@@ -182,7 +150,7 @@ function collectTwig(parsers: Parsers, doc: ParsedDocument, c: Collector, around
     c.refs.push({
       kind: 'key',
       name: text.slice(start, end).replaceAll('%%', '%'),
-      range: { start: positionIn(body, start), end: positionIn(body, end) },
+      range: { start: positionInNode(body, start), end: positionInNode(body, end) },
       dynamic: false,
       domain,
     });

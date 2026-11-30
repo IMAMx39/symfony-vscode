@@ -49,4 +49,28 @@ const xml = readFileSync(path.join(cacheDir, xmlName), 'utf8').replace(
 );
 writeFileSync(path.join(dataDir, 'container.xml'), xml);
 console.log(`Données figées : ${xmlName} → ${path.relative(repo, dataDir)}/container.xml`);
+
+// Options de chaque type de formulaire selon debug:form (oracle des tests) : propres, surchargées,
+// héritées des parents et apportées par les extensions.
+const formTypes = JSON.parse(run('php', ['bin/console', 'debug:form', '--format=json'], true));
+const formOptions = {};
+for (const type of [...formTypes.builtin_form_types, ...formTypes.service_form_types].sort()) {
+  const { options } = JSON.parse(run('php', ['bin/console', 'debug:form', type, '--format=json'], true));
+  const all = new Set([
+    ...options.own,
+    ...Object.values(options.overridden ?? {}).flat(),
+    ...Object.values(options.parent ?? {}).flat(),
+    ...Object.values(options.extension ?? {}).flat(),
+    ...(options.required ?? []),
+  ]);
+  formOptions[type] = [...all].sort();
+}
+writeFileSync(path.join(dataDir, 'debug-form.json'), JSON.stringify(formOptions, null, 4) + '\n');
+console.log(`Données figées : ${Object.keys(formOptions).length} types de formulaire → ${path.relative(repo, dataDir)}/debug-form.json`);
+
+// Table de repli embarquée dans le serveur (projets sans vendor/) : types natifs seulement.
+const builtin = Object.fromEntries(Object.entries(formOptions).filter(([type]) => !type.startsWith('App\\')));
+const builtinFile = path.join(repo, 'packages/server/src/sources/forms/builtinFormOptions.json');
+writeFileSync(builtinFile, JSON.stringify(builtin, null, 2) + '\n');
+console.log(`Table de repli : ${Object.keys(builtin).length} types natifs → ${path.relative(repo, builtinFile)}`);
 console.log('Fixture prête :', fixture);

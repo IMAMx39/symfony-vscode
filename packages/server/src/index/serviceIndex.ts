@@ -78,6 +78,11 @@ export class ServiceIndex {
       .sort(byName);
   }
 
+  /** Toutes les définitions (services cachés et abstraits compris). */
+  definitions(): ServiceDefinition[] {
+    return [...this.services.values()];
+  }
+
   getService(id: string): ServiceDefinition | undefined {
     return this.services.get(id);
   }

@@ -43,6 +43,36 @@ function contentText(node: Node): string {
   return QUOTED.has(node.type) ? node.text.slice(1, -1) : node.text;
 }
 
+/** Position d'un offset (UTF-16) du texte d'un nœud. */
+export function positionInNode(node: Node, offset: number): Position {
+  const before = node.text.slice(0, offset);
+  const newline = before.lastIndexOf('\n');
+  return newline < 0
+    ? { line: node.startPosition.row, character: node.startPosition.column + offset }
+    : { line: node.startPosition.row + before.split('\n').length - 1, character: offset - newline - 1 };
+}
+
+/** Offset (UTF-16) d'une position dans le texte d'un nœud ; -1 si hors du nœud. */
+export function offsetInNode(node: Node, position: Position): number {
+  const lines = node.text.split('\n');
+  const row = position.line - node.startPosition.row;
+  if (row < 0 || row >= lines.length) return -1;
+  let offset = 0;
+  for (let i = 0; i < row; i++) offset += lines[i]!.length + 1;
+  const column = row === 0 ? position.character - node.startPosition.column : position.character;
+  if (column < 0 || column > lines[row]!.length) return -1;
+  return offset + column;
+}
+
+/** Nœud chaîne (PHP ou Twig) qui contient la position, s'il y en a un. */
+export function stringNodeAt(doc: ParsedDocument, position: Position): Node | undefined {
+  let node: Node | null = doc.tree.rootNode.descendantForPosition({ row: position.line, column: position.character });
+  for (let depth = 0; node && depth < 4; depth++, node = node.parent) {
+    if (isStringNode(node)) return node;
+  }
+  return undefined;
+}
+
 /** Littéral chaîne PHP ou Twig. */
 export function isStringNode(node: Node): boolean {
   return node.type === 'string' || node.type === 'encapsed_string' || node.type === 'interpolated_string';

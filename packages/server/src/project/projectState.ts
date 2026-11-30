@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { EntityIndex } from '../index/entityIndex';
 import { RouteIndex, type RouteInfo } from '../index/routeIndex';
 import { type ServiceData, ServiceIndex } from '../index/serviceIndex';
 import { findContainerXml, readContainerXml } from '../sources/services/containerXml';
@@ -7,6 +8,10 @@ import { TemplateIndex } from '../index/templateIndex';
 import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
 import type { Parsers } from '../parsing/parsers';
 import { readComposerInfo } from '../sources/composer';
+import { type EntityMappingDir, readDoctrineMappings } from '../sources/doctrine/doctrineConfig';
+import { loadEntities } from '../sources/doctrine/entityLoader';
+import { RepositoryResolver } from '../sources/doctrine/repositoryResolver';
+import { FormTypeResolver, formExtensionClasses } from '../sources/forms/formTypes';
 import { loadConsoleRoutes } from '../sources/routing/consoleRoutes';
 import { ControllerLocator } from '../sources/routing/controllerLocator';
 import { type StaticRoutes, importsCovering, loadStaticRoutes, parseAttributeFile } from '../sources/routing/staticRoutes';
@@ -52,6 +57,12 @@ export interface ServiceBuildStats {
   durationMs: number;
 }
 
+export interface EntityBuildStats {
+  entities: number;
+  mappingDirs: number;
+  durationMs: number;
+}
+
 export interface TranslationBuildStats {
   keys: number;
   domains: number;
@@ -89,12 +100,21 @@ export class ProjectState {
   servicesReady = false;
   translations = TranslationIndex.empty();
   translationsReady = false;
+  entities = EntityIndex.empty();
+  entitiesReady = false;
+  repositories: RepositoryResolver | undefined;
+  forms: FormTypeResolver | undefined;
   locator: ControllerLocator | undefined;
 
   private templateGeneration = 0;
   private routeGeneration = 0;
   private serviceGeneration = 0;
   private translationGeneration = 0;
+  private entityGeneration = 0;
+  private entityMappings: EntityMappingDir[] = [];
+  private entityFiles = new Set<string>();
+  private parsersForForms: Parsers | undefined;
+  private psr4: Awaited<ReturnType<typeof readComposerInfo>>['psr4'] = [];
   private translationConfig: TranslationConfig | undefined;
   private translationDirs: TranslationDir[] = [];
   private translationLocales: TranslationLocales = { defaultLocale: 'en', fallbacks: [] };
@@ -337,6 +357,46 @@ export class ProjectState {
     if (JSON.stringify(before) === JSON.stringify(catalogue)) return false;
     this.translations = TranslationIndex.build(this.orderedCatalogues(), this.translationLocales);
     return true;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Doctrine et formulaires
+
+  /** Relit les entités (dossiers de mapping de doctrine.yaml) et réinitialise les types de formulaire. */
+  async rebuildEntities(parsers: Parsers): Promise<EntityBuildStats | undefined> {
+    const generation = ++this.entityGeneration;
+    const started = Date.now();
+    const [composer, mappings] = await Promise.all([
+      readComposerInfo(this.root),
+      readDoctrineMappings(this.root, (name) => this.services.getParameter(name)?.value),
+    ]);
+    const load = await loadEntities(parsers, composer.psr4, mappings);
+    if (generation !== this.entityGeneration) return undefined;
+    this.psr4 = composer.psr4;
+    this.entityMappings = mappings;
+    this.entityFiles = new Set(load.files);
+    this.entities = load.index;
+    this.repositories = new RepositoryResolver(parsers, composer.psr4, load.index);
+    this.entitiesReady = true;
+    this.parsersForForms = parsers;
+    this.resetForms();
+    return { entities: load.index.size, mappingDirs: mappings.length, durationMs: Date.now() - started };
+  }
+
+  /** Les options des types de formulaire sont relues à la demande (cache vidé). */
+  resetForms(): void {
+    if (!this.parsersForForms) return;
+    this.forms = new FormTypeResolver(this.parsersForForms, this.psr4, formExtensionClasses(this.services));
+    if (this.repositories) this.repositories = new RepositoryResolver(this.parsersForForms, this.psr4, this.entities);
+  }
+
+  /** Effet d'un changement de fichier sur les entités : tout relire, ou rien. */
+  entityImpact(file: string): 'rebuild' | false {
+    const rel = this.rel(file);
+    if (/^config\/packages\/(.+\/)?doctrine[^/]*\.ya?ml$/.test(rel) || rel === 'composer.json') return 'rebuild';
+    if (!file.endsWith('.php')) return false;
+    if (this.entityFiles.has(file)) return 'rebuild';
+    return this.entityMappings.some((m) => isInside(m.dir, file)) ? 'rebuild' : false;
   }
 
   // -------------------------------------------------------------------------------------------

@@ -15,7 +15,7 @@ import { TranslationIndex } from '../../src/index/translationIndex';
 import { pathToUri } from '../../src/project/uri';
 import { readTranslationConfig } from '../../src/sources/translations/translationConfig';
 import { discoverTranslationDirs, loadCatalogueFiles } from '../../src/sources/translations/translationFiles';
-import { doc, fixtureRoot, testParsers, withCursor } from '../helpers';
+import { doc, fixtureRoot, fixtureVendor, testParsers, withCursor } from '../helpers';
 
 let ctx: TranslationContext;
 beforeAll(async () => {
@@ -145,17 +145,15 @@ describe('complétion', () => {
 
   it('domaine inconnu : les clés de tous les domaines, domaine en détail', async () => {
     const items = (await complete(PHP, "<?php $t->trans('|', [], $d);"))!;
-    expect(items).toHaveLength(10);
+    // (+ le domaine validators de symfony/form quand vendor/ est installé)
+    expect(items.filter((i) => !i.detail!.endsWith(' — validators'))).toHaveLength(10);
     expect(items.find((i) => i.label === 'dashboard.title')!.detail).toBe('Tableau de bord — admin');
   });
 
   it('domaines', async () => {
-    expect((await complete(PHP, "<?php $t->trans('k', [], '|');"))!.map((i) => i.label)).toEqual(['admin', 'emails', 'messages']);
-    expect((await complete(TWIG, "{% trans_default_domain '|' %}"))!.map((i) => i.label)).toEqual([
-      'admin',
-      'emails',
-      'messages',
-    ]);
+    const domains = ['admin', 'emails', 'messages', ...(fixtureVendor ? ['validators'] : [])];
+    expect((await complete(PHP, "<?php $t->trans('k', [], '|');"))!.map((i) => i.label)).toEqual(domains);
+    expect((await complete(TWIG, "{% trans_default_domain '|' %}"))!.map((i) => i.label)).toEqual(domains);
   });
 
   it('chaîne pas encore fermée', async () => {

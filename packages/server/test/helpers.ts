@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,8 @@ import { pathToUri } from '../src/project/uri';
 export const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 export const serverRoot = path.join(repoRoot, 'packages/server');
 export const fixtureRoot = path.join(repoRoot, 'fixtures/symfony-app');
+/** vendor/ de la fixture installé (npm run fixture:setup) : bundles et composants visibles. */
+export const fixtureVendor = existsSync(path.join(fixtureRoot, 'vendor/composer/installed.json'));
 
 const require = createRequire(import.meta.url);
 

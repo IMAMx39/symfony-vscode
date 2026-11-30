@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TemplateIndex, normalizeTemplateName, templateNamespace } from '../../src/index/templateIndex';
 import { discoverTemplateRoots } from '../../src/sources/templateRoots';
-import { fixtureRoot } from '../helpers';
+import { fixtureRoot, fixtureVendor } from '../helpers';
 
 describe('noms logiques', () => {
   it('normalise comme le FilesystemLoader de Twig', () => {
@@ -28,7 +28,15 @@ describe('TemplateIndex sur la fixture', () => {
   });
 
   it('indexe tous les templates avec leur nom logique', () => {
-    expect(index.names()).toEqual([
+    // Avec vendor/ s'ajoutent les thèmes de formulaire de twig-bridge et @Doctrine (comme debug:twig).
+    const vendorDir = path.join(fixtureRoot, 'vendor') + path.sep;
+    const inVendor = (name: string) => index.resolve(name)[0]?.path.startsWith(vendorDir) === true;
+    if (fixtureVendor) {
+      expect(index.names().filter(inVendor)).toEqual(
+        expect.arrayContaining(['form_div_layout.html.twig', 'bootstrap_5_layout.html.twig', '@Doctrine/Collector/db.html.twig']),
+      );
+    }
+    expect(index.names().filter((n) => !inVendor(n))).toEqual([
       'admin/dashboard.html.twig',
       'admin/layout.html.twig',
       'base.html.twig',

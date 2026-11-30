@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { discoverBundles } from '../../src/sources/bundles';
 import { discoverTemplateRoots } from '../../src/sources/templateRoots';
 import { readTwigConfig } from '../../src/sources/twigConfig';
-import { fixtureRoot } from '../helpers';
+import { fixtureRoot, fixtureVendor } from '../helpers';
 
 function write(root: string, rel: string, content: string): void {
   const file = path.join(root, rel);
@@ -133,9 +133,12 @@ describe('discoverBundles', () => {
 describe('discoverTemplateRoots', () => {
   it('fixture : @Admin puis le namespace principal (comme debug:twig)', async () => {
     const { roots } = await discoverTemplateRoots(fixtureRoot);
+    // Avec vendor/ : DoctrineBundle et les thèmes de formulaire de twig-bridge (symfony/form installé).
     expect(roots.map((r) => [r.namespace, r.dir])).toEqual([
       ['Admin', path.join(fixtureRoot, 'templates/admin')],
+      ...(fixtureVendor ? [['Doctrine', path.join(fixtureRoot, 'vendor/doctrine/doctrine-bundle/templates')]] : []),
       ['', path.join(fixtureRoot, 'templates')],
+      ...(fixtureVendor ? [['', path.join(fixtureRoot, 'vendor/symfony/twig-bridge/Resources/views/Form')]] : []),
     ]);
   });
 

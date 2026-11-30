@@ -30,6 +30,12 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { runConsole } from './console/executor';
+import { doctrineCompletion } from './features/doctrineCompletion';
+import { doctrineDefinition } from './features/doctrineDefinition';
+import type { DoctrineContext } from './features/doctrineReferences';
+import { formCompletion } from './features/formCompletion';
+import { formDefinition } from './features/formDefinition';
+import type { FormContext } from './features/formReferences';
 import { routeCompletion } from './features/routeCompletion';
 import { routeDefinition } from './features/routeDefinition';
 import { routeDiagnostics } from './features/routeDiagnostics';
@@ -95,7 +101,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
-      completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS])] },
+      // `.` : champs DQL (`p.|`) du QueryBuilder Doctrine.
+      completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, '.'])] },
       definitionProvider: true,
       hoverProvider: true,
       executeCommandProvider: { commands: [REFRESH_COMMAND] },
@@ -220,6 +227,21 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
     connection.console.error(`Service indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
   await indexTranslations(project);
+  await indexEntities(project);
+}
+
+/** Entités Doctrine (mapping par attributs) ; réinitialise aussi les types de formulaire. */
+async function indexEntities(project: ProjectState): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildEntities(parsers);
+    if (!stats) return;
+    connection.console.info(
+      `Doctrine entities indexed: ${stats.entities} entities (${stats.mappingDirs} mapping dir(s)) in ${stats.durationMs} ms — ${project.root}`,
+    );
+  } catch (err) {
+    connection.console.error(`Doctrine entity indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
 }
 
 /** Catalogues de traduction (XLIFF, YAML, JSON) de l'application, des bundles et des composants. */
@@ -304,6 +326,18 @@ function translationContextFor(doc: ParsedDocument): TranslationContext | undefi
   return { parsers: state.parsers, translations: project.translations, projectRoot: project.root };
 }
 
+function doctrineContextFor(doc: ParsedDocument): DoctrineContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers || !project.repositories) return undefined;
+  return { parsers: state.parsers, entities: project.entities, repositories: project.repositories, projectRoot: project.root };
+}
+
+function formContextFor(doc: ParsedDocument): FormContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers || !project.forms) return undefined;
+  return { parsers: state.parsers, forms: project.forms, projectRoot: project.root };
+}
+
 function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers) return undefined;
@@ -338,7 +372,7 @@ connection.onExecuteCommand(async ({ command }) => {
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
     summaries.push(
       `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
-        `${project.translations.size} clés de traduction${warmup}`,
+        `${project.translations.size} clés de traduction, ${project.entities.size} entités${warmup}`,
     );
   }
   const message = summaries.length
@@ -398,6 +432,9 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       fileUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
     }
 
+    if (project.entityImpact(file) === 'rebuild') debounce(`entities:${project.root}`, 300, () => void indexEntities(project));
+    else if (file.endsWith('.php')) project.resetForms();
+
     const translations = project.translationImpact(file);
     if (translations === 'rebuild') {
       debounce(`translations:${project.root}`, 300, () => void indexTranslations(project));
@@ -439,6 +476,20 @@ function withTranslations<T>(fn: (ctx: TranslationContext, doc: ParsedDocument, 
   };
 }
 
+function withDoctrine<T>(fn: (ctx: DoctrineContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = doctrineContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
+function withForms<T>(fn: (ctx: FormContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = formContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
 function withServices<T>(fn: (ctx: ServiceContext, doc: ParsedDocument, position: Position) => T | null | Promise<T | null>): Provider<T> {
   return (doc, position) => {
     const ctx = serviceContextFor(doc);
@@ -451,12 +502,16 @@ const completionProviders: Array<Provider<CompletionItem[]>> = [
   withRoutes(routeCompletion),
   withServices(serviceCompletion),
   withTranslations(translationCompletion),
+  withDoctrine(doctrineCompletion),
+  withForms(formCompletion),
 ];
 const definitionProviders: Array<Provider<LocationLink[]>> = [
   withTemplates(templateDefinition),
   withRoutes(routeDefinition),
   withServices(serviceDefinition),
   withTranslations(translationDefinition),
+  withDoctrine(doctrineDefinition),
+  withForms(formDefinition),
 ];
 const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover), withTranslations(translationHover)];
 

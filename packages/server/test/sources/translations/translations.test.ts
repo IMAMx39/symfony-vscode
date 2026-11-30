@@ -11,7 +11,7 @@ import {
 } from '../../../src/sources/translations/catalogues';
 import { readTranslationConfig } from '../../../src/sources/translations/translationConfig';
 import { discoverTranslationDirs, loadCatalogueFiles } from '../../../src/sources/translations/translationFiles';
-import { fixtureRoot } from '../../helpers';
+import { fixtureRoot, fixtureVendor } from '../../helpers';
 
 const fixtureParams = (name: string): ParameterValue | undefined => (name === 'app.default_locale' ? 'fr' : undefined);
 
@@ -201,10 +201,23 @@ describe('discoverTranslationDirs / loadCatalogueFiles', () => {
   it('fixture : catalogues de translations/ (récursif), dans l’ordre des noms', async () => {
     const config = await readTranslationConfig(fixtureRoot, fixtureParams);
     const dirs = await discoverTranslationDirs(fixtureRoot, config);
-    expect(dirs).toEqual([{ dir: path.join(fixtureRoot, 'translations'), origin: 'default' }]);
+    // Avec vendor/ : catalogues de symfony/form (composant), limités à fr et en.
+    const formDir = path.join(fixtureRoot, 'vendor/symfony/form/Resources/translations');
+    expect(dirs).toEqual([
+      ...(fixtureVendor ? [{ dir: formDir, origin: 'component' }] : []),
+      { dir: path.join(fixtureRoot, 'translations'), origin: 'default' },
+    ]);
 
     const files = await loadCatalogueFiles(dirs, { defaultLocale: 'fr', fallbacks: ['en'] });
-    expect(files.map((f) => `${path.relative(fixtureRoot, f.path).replaceAll('\\', '/')} ${f.domain} ${f.locale}`)).toEqual([
+    const rel = (f: { path: string; domain: string; locale: string }) =>
+      `${path.relative(fixtureRoot, f.path).replaceAll('\\', '/')} ${f.domain} ${f.locale}`;
+    if (fixtureVendor) {
+      expect(files.filter((f) => f.path.startsWith(formDir)).map(rel)).toEqual([
+        'vendor/symfony/form/Resources/translations/validators.en.xlf validators en',
+        'vendor/symfony/form/Resources/translations/validators.fr.xlf validators fr',
+      ]);
+    }
+    expect(files.filter((f) => !f.path.startsWith(formDir)).map(rel)).toEqual([
       'translations/admin.en.yaml admin en',
       'translations/admin.fr.xlf admin fr',
       'translations/emails/emails.fr.yaml emails fr',

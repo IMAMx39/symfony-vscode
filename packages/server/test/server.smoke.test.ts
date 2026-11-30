@@ -166,7 +166,7 @@ describe('serveur LSP (bundle)', () => {
     const detected = await session.waitForLog(/Symfony project detected/);
     expect(detected).toContain(fixtureRoot);
     await session.waitForLog(/tree-sitter ready \(php, twig, yaml\)/);
-    await session.waitForLog(/Templates indexed: 10 templates/);
+    await session.waitForLog(/Templates indexed: \d+ templates/);
     expect(session.logs.some((l) => /error/i.test(l))).toBe(false);
     expect(session.registrations).toContain('workspace/didChangeWatchedFiles');
   });
@@ -296,7 +296,7 @@ describe('serveur LSP : routes', () => {
     await session.waitForLog(/Routes from debug:router/);
     const message = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.refreshIndex', arguments: [] });
     expect(message).toMatch(
-      /^Index Symfony rafraîchi : 12 routes \(debug:router\), 10 templates, \d+ services, 10 clés de traduction\.$/,
+      /^Index Symfony rafraîchi : 12 routes \(debug:router\), \d+ templates, \d+ services, \d+ clés de traduction, 2 entités\.$/,
     );
   });
 
@@ -404,7 +404,7 @@ describe('serveur LSP : traductions', () => {
     session = startServer();
     await initialize(session, fixtureRoot);
     await session.waitForLog(/tree-sitter ready/);
-    await session.waitForLog(/Translations indexed: 10 keys in 3 domains \(6 files, default locale fr\)/);
+    await session.waitForLog(/Translations indexed: \d+ keys in \d+ domains \(\d+ files, default locale fr\)/);
 
     const file = path.join(fixtureRoot, 'templates/smoke-trans.html.twig');
     const uri = await open(session, file, 'twig', "{{ ''|trans }}\n{{ 'nope.key'|trans }}\n{{ 'home.title'|trans }}");
@@ -452,6 +452,68 @@ describe('serveur LSP : traductions', () => {
       await new Promise((r) => setTimeout(r, 50));
     }
     expect(labels).toEqual(['bye', 'hello']);
+  });
+});
+
+describe('serveur LSP : Doctrine et formulaires', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('PHP : champs findBy et DQL, options de FormType, définition', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Doctrine entities indexed: 2 entities \(1 mapping dir\(s\)\)/);
+
+    const repo = path.join(fixtureRoot, 'src/Repository/ProductRepository.php');
+    const repoText = [
+      '<?php',
+      'namespace App\\Repository;',
+      'class ProductRepository',
+      '{',
+      "    public function a() { return $this->findBy(['']); }",
+      "    public function b() { return $this->createQueryBuilder('p')->andWhere('p.'); }",
+      '}',
+    ].join('\n');
+    const repoUri = await open(session, repo, 'php', repoText);
+    expect(await completionLabels(session, repoUri, 4, 49)).toContain('createdAt');
+    expect(await completionLabels(session, repoUri, 5, 77)).toContain('price.amount');
+
+    const def = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri: repoUri },
+      position: { line: 4, character: 49 },
+    })) as LocationLink[] | null;
+    expect(def).toBeNull(); // clé vide
+
+    const form = path.join(fixtureRoot, 'src/Form/SmokeType.php');
+    const formText = [
+      '<?php',
+      'namespace App\\Form;',
+      'use Symfony\\Component\\Form\\Extension\\Core\\Type\\TextType;',
+      "$builder->add('a', TextType::class, ['']);",
+      "$builder->add('p', PriceType::class, ['show_vat' => true]);",
+    ].join('\n');
+    const formUri = await open(session, form, 'php', formText);
+    expect(await completionLabels(session, formUri, 3, 38)).toContain('label');
+
+    const optionDef = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri: formUri },
+      position: { line: 4, character: 41 },
+    })) as LocationLink[];
+    expect(optionDef[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'src/Form/PriceType.php')));
   });
 });
 

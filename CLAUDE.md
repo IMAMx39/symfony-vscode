@@ -96,8 +96,9 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 5 : Doctrine et formulaires (optionnel)
-- [ ] Complétion des noms de champs dans `findBy(['…'])` et `createQueryBuilder` à partir des attributs `#[ORM\Column]`.
-- [ ] Complétion des options des `FormType` les plus courants.
+- [x] Complétion des noms de champs dans `findBy(['…'])` et `createQueryBuilder` à partir des attributs `#[ORM\Column]`.
+- [x] Complétion des options des `FormType` les plus courants.
+- [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ## Décisions techniques
 
@@ -111,6 +112,9 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
 - Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
 - Traductions : catalogues lus directement (pas de console), dans l'ordre de `FrameworkExtension` (composants validator/form/security-core, bundles, `translator.paths`, `default_path`, récursif). Pour les composants et les bundles, seules la locale par défaut et les fallbacks sont indexées. La locale par défaut vient de `framework.default_locale` (paramètres résolus via l'index des services, `%kernel.project_dir%` = racine locale), sinon de `kernel.default_locale` du conteneur. Diagnostic « traduction absente » seulement si le domaine a au moins un catalogue dans la locale par défaut.
+- Doctrine : entités lues par tree-sitter dans les dossiers de mapping `type: attribute` de `doctrine.yaml` (traits et superclasses mappées inclus, champs embarqués dépliés en `price.amount`, comme Doctrine). L'entité visée est déduite sans analyse de types : `$this` d'un repository (`repositoryClass`, `parent::__construct(…, X::class)`, `@extends …<X>`), `getRepository(X::class)`, paramètres et propriétés typés `XRepository`, variables affectées dans la même fonction ; alias DQL de la fonction (`createQueryBuilder`, `from`, `join`).
+- Formulaires : options lues dans les sources (`configureOptions()` du type et de ses classes parentes, `getParent()`, extensions taguées `form.type_extension` dans le XML du conteneur) ; oracle des tests : `debug:form` pour les 44 types de la fixture. Sans `vendor/`, table figée générée depuis `debug:form` (`src/sources/forms/builtinFormOptions.json`, régénérée par `npm run fixture:setup`).
+- Fixture : Doctrine ORM 3 et DoctrineBundle 3 (SQLite, aucune base nécessaire), symfony/form.
 - Fixture : tous les composants `symfony/*` sont fixés en `7.4.*` (sans Flex, Composer installait des composants 8.x en dépendances transitives).
 
 ## Règles de code
