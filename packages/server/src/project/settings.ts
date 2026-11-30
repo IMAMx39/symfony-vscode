@@ -15,6 +15,16 @@ export interface SymfonySettings {
   containerXmlPath: string;
   /** Lancer bin/console (debug:router…) au démarrage, si le dossier est approuvé. */
   runConsoleOnStartup: boolean;
+  /** Racine du projet Symfony, relative au dossier du workspace. Vide = détection automatique. */
+  projectRoot: string;
+  /** Familles de diagnostics publiées. */
+  diagnostics: DiagnosticSettings;
+}
+
+export interface DiagnosticSettings {
+  templates: boolean;
+  routes: boolean;
+  translations: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
@@ -25,7 +35,13 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   phpPath: 'php',
   containerXmlPath: '',
   runConsoleOnStartup: true,
+  projectRoot: '',
+  diagnostics: Object.freeze({ templates: true, routes: true, translations: true }),
 });
+
+function bool(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
 
 function str(value: unknown, fallback: string, allowEmpty: boolean): string {
   if (typeof value !== 'string') return fallback;
@@ -37,6 +53,8 @@ function str(value: unknown, fallback: string, allowEmpty: boolean): string {
 export function normalizeSettings(raw: unknown): SymfonySettings {
   const r: Record<string, unknown> = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_SETTINGS;
+  const diag: Record<string, unknown> =
+    typeof r['diagnostics'] === 'object' && r['diagnostics'] !== null ? (r['diagnostics'] as Record<string, unknown>) : {};
   return {
     consolePath: str(r['consolePath'], d.consolePath, false),
     executor: r['executor'] === 'docker' ? 'docker' : 'local',
@@ -44,6 +62,12 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
     dockerWorkdir: str(r['dockerWorkdir'], d.dockerWorkdir, true),
     phpPath: str(r['phpPath'], d.phpPath, false),
     containerXmlPath: str(r['containerXmlPath'], d.containerXmlPath, true),
-    runConsoleOnStartup: typeof r['runConsoleOnStartup'] === 'boolean' ? r['runConsoleOnStartup'] : d.runConsoleOnStartup,
+    runConsoleOnStartup: bool(r['runConsoleOnStartup'], d.runConsoleOnStartup),
+    projectRoot: str(r['projectRoot'], d.projectRoot, true),
+    diagnostics: {
+      templates: bool(diag['templates'], d.diagnostics.templates),
+      routes: bool(diag['routes'], d.diagnostics.routes),
+      translations: bool(diag['translations'], d.diagnostics.translations),
+    },
   };
 }

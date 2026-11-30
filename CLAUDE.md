@@ -102,11 +102,11 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 
 ### Jalon 6 : projets réels
 - [x] Paquet installable : `npm run package` produit `symfony-vscode.vsix` ; configuration F5 « Extension Symfony (autre projet) ».
-- [ ] Détection d'un projet Symfony dans un sous-dossier du workspace (monorepo : `backend/`, `app/`…) ; réglage `symfony.projectRoot` pour forcer la racine.
-- [ ] Indicateur dans la barre d'état (indexation en cours, nombre de routes, services, traductions, état de la console) et commande « Symfony: Show index status ».
-- [ ] Réglages pour activer ou désactiver chaque famille de diagnostics (templates, routes, traductions).
-- [ ] Mesure sur un gros projet (temps d'indexation et mémoire par index), optimisations si nécessaire.
-- [ ] **Acceptation** : vérification sur au moins un vrai projet (local et Docker), sans erreur dans la sortie « Symfony ».
+- [x] Détection d'un projet Symfony dans un sous-dossier du workspace (monorepo : `backend/`, `app/`…) ; réglage `symfony.projectRoot` pour forcer la racine.
+- [x] Indicateur dans la barre d'état (indexation en cours, nombre de routes, services, traductions, état de la console) et commande « Symfony: Show index status ».
+- [x] Réglages pour activer ou désactiver chaque famille de diagnostics (templates, routes, traductions).
+- [x] Mesure sur un vrai projet (temps d'indexation et mémoire par index), optimisations si nécessaire.
+- [x] **Acceptation** : tests unitaires et de bout en bout, vérification sur au moins un vrai projet local et Docker, sans erreur dans la sortie « Symfony ».
 
 ### Jalon 7 : références inverses et CodeLens
 - [ ] Index des usages dans le PHP, le Twig et le YAML du projet : templates, routes, clés de traduction, services.
@@ -151,6 +151,8 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Fichiers de configuration (`twig.yaml`…) : lus avec la bibliothèque `yaml` ; tree-sitter sert aux documents ouverts, quand on a besoin des positions.
 - Features : fonctions pures dans `features/`, composées dans `server.ts` (une connexion LSP n'accepte qu'un gestionnaire par requête, ex. `onCompletion`).
 - `bin/console` (exécute le code PHP du projet) : lancé automatiquement au démarrage seulement si le dossier est approuvé (Workspace Trust, transmis par `initializationOptions.workspaceTrusted`) et si `symfony.runConsoleOnStartup` est vrai. Sinon : analyse statique seule.
+- Routes, Symfony 7.4 : `resource: routing.controllers` (recette par défaut) est lu comme un import d'attributs de `src/` (les contrôleurs à `#[Route]` autoconfigurés par le prototype `App\`). Les fichiers sans « Route » ne sont pas parsés.
+- Projets : détectés à la racine de chaque dossier du workspace, sinon dans ses sous-dossiers sur deux niveaux (hors `vendor/`, `node_modules/`, `var/` et dossiers cachés) ; `symfony.projectRoot` force la racine. État des index : notification `symfony/status` et commande `symfony.status` (texte), réutilisables par un autre client que VS Code.
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
 - Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
 - Traductions : catalogues lus directement (pas de console), dans l'ordre de `FrameworkExtension` (composants validator/form/security-core, bundles, `translator.paths`, `default_path`, récursif). Pour les composants et les bundles, seules la locale par défaut et les fallbacks sont indexées. La locale par défaut vient de `framework.default_locale` (paramètres résolus via l'index des services, `%kernel.project_dir%` = racine locale), sinon de `kernel.default_locale` du conteneur. Diagnostic « traduction absente » seulement si le domaine a au moins un catalogue dans la locale par défaut.

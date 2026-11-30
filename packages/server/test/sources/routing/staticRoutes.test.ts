@@ -238,6 +238,23 @@ when@prod:
     expect(r.complete).toBe(false);
   });
 
+  it('Symfony 7.4 : resource routing.controllers = contrôleurs à #[Route] du prototype src/', async () => {
+    write(tmp, 'config/routes.yaml', 'controllers:\n    resource: routing.controllers\n');
+    write(
+      tmp,
+      'src/Admin/Panel.php',
+      `<?php\nnamespace App\\Admin;\nuse Symfony\\Component\\Routing\\Attribute\\Route;\nclass Panel { #[Route('/admin', name: 'admin')] public function index() {} }`,
+    );
+    write(tmp, 'src/Service/NoRoutes.php', '<?php\nnamespace App\\Service;\nclass NoRoutes {}');
+    const r = await routes();
+    expect(r.complete).toBe(true);
+    expect(r.unresolved).toEqual([]);
+    expect(r.all.map((x) => [x.name, x.path])).toEqual([
+      ['admin', '/admin'],
+      ['ping', '/ping'],
+    ]);
+  });
+
   it('sans aucune config de routes : src/Controller est scanné', async () => {
     const r = await routes();
     expect(r.all.map((x) => x.name)).toEqual(['ping']);

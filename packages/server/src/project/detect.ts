@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface SymfonyProject {
@@ -31,4 +31,41 @@ export async function detectSymfonyProject(root: string): Promise<SymfonyProject
   const c = composer as Record<string, unknown>;
   const constraint = constraintIn(c['require']) ?? constraintIn(c['require-dev']);
   return constraint === undefined ? null : { root, frameworkBundleConstraint: constraint };
+}
+
+/** Dossiers jamais parcourus pour chercher un projet. */
+const SKIPPED_DIRS = new Set(['vendor', 'node_modules', 'var']);
+
+/**
+ * Projets Symfony d'un dossier du workspace : le dossier lui-même, sinon ses sous-dossiers jusqu'à
+ * `maxDepth` niveaux (monorepo : backend/, apps/admin/…), dans l'ordre des noms. On ne descend pas
+ * dans un projet trouvé, ni dans vendor/, node_modules/, var/ et les dossiers cachés.
+ * `projectRoot` (réglage symfony.projectRoot, relatif au dossier ou absolu) désigne le projet.
+ */
+export async function findSymfonyProjects(folder: string, projectRoot = '', maxDepth = 2): Promise<SymfonyProject[]> {
+  if (projectRoot !== '') {
+    const project = await detectSymfonyProject(path.resolve(folder, projectRoot));
+    return project ? [project] : [];
+  }
+  const found: SymfonyProject[] = [];
+  const visit = async (dir: string, depth: number): Promise<void> => {
+    const project = await detectSymfonyProject(dir);
+    if (project) {
+      found.push(project);
+      return;
+    }
+    if (depth >= maxDepth) return;
+    let names: string[];
+    try {
+      names = (await readdir(dir, { withFileTypes: true }))
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIPPED_DIRS.has(e.name))
+        .map((e) => e.name)
+        .sort();
+    } catch {
+      return;
+    }
+    for (const name of names) await visit(path.join(dir, name), depth + 1);
+  };
+  await visit(path.resolve(folder), 0);
+  return found;
 }

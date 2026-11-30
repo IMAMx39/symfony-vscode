@@ -56,12 +56,17 @@ import { translationHover } from './features/translationHover';
 import type { TranslationContext } from './features/translationReferences';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
 import { Parsers, bundledAssets } from './parsing/parsers';
-import { detectSymfonyProject } from './project/detect';
+import { findSymfonyProjects } from './project/detect';
 import { type FileChange, ProjectState, WATCHED_GLOBS } from './project/projectState';
 import { DEFAULT_SETTINGS, type SymfonySettings, normalizeSettings } from './project/settings';
+import { type ProjectStatus, type StatusNotification, formatStatus } from './project/status';
 import { pathToUri, uriToPath } from './project/uri';
 
 export const REFRESH_COMMAND = 'symfony.refreshIndex';
+/** Renvoie l'état des index en texte (VS Code l'affiche via la commande symfony.showStatus). */
+export const STATUS_COMMAND = 'symfony.status';
+/** Notification serveur → client : état des index (StatusNotification), pour une barre d'état. */
+const STATUS_NOTIFICATION = 'symfony/status';
 const TRUST_NOTIFICATION = 'symfony/workspaceTrusted';
 
 const connection = createConnection(ProposedFeatures.all);
@@ -76,6 +81,8 @@ const state = {
   /** Le client a approuvé le dossier : bin/console peut être exécuté. */
   consoleAllowed: false,
   projects: new Map<string, ProjectState>(),
+  /** Réglage symfony.projectRoot lu pour chaque dossier du workspace (détection faite). */
+  folderProjectRoots: new Map<string, string>(),
   parsers: undefined as Parsers | undefined,
 };
 
@@ -105,7 +112,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, '.'])] },
       definitionProvider: true,
       hoverProvider: true,
-      executeCommandProvider: { commands: [REFRESH_COMMAND] },
+      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
   };
@@ -148,7 +155,7 @@ connection.onNotification(TRUST_NOTIFICATION, () => {
   state.consoleAllowed = true;
   connection.console.info('Workspace trusted: running bin/console.');
   for (const project of state.projects.values()) {
-    if (project.settings.runConsoleOnStartup && project.routesReady) void runConsoleRoutes(project);
+    if (project.settings.runConsoleOnStartup && project.routesReady) void track(project, runConsoleRoutes(project));
   }
 });
 
@@ -163,6 +170,18 @@ async function readSettings(root: string): Promise<SymfonySettings> {
 
 connection.onDidChangeConfiguration(() => {
   void (async () => {
+    // symfony.projectRoot modifié : le dossier est redétecté.
+    for (const folder of folderRoots()) {
+      if (!state.folderProjectRoots.has(folder)) continue; // détection initiale en cours
+      try {
+        const { projectRoot } = await readSettings(folder);
+        if (state.folderProjectRoots.get(folder) === projectRoot) continue;
+        for (const [root, p] of state.projects) if (p.folder === folder) state.projects.delete(root);
+        await detectFolder(folder);
+      } catch (err) {
+        connection.console.error(`Failed to re-detect ${folder}: ${errorMessage(err)}`);
+      }
+    }
     for (const project of state.projects.values()) {
       try {
         project.settings = await readSettings(project.root);
@@ -170,31 +189,102 @@ connection.onDidChangeConfiguration(() => {
         connection.console.error(`Failed to read settings for ${project.root}: ${String(err)}`);
       }
     }
+    scheduleValidateAll(); // symfony.diagnostics.* a pu changer
+    scheduleStatus();
   })();
 });
 
-async function detectProjects(): Promise<void> {
+/** Dossiers locaux du workspace (les dossiers distants ou virtuels sont hors périmètre). */
+function folderRoots(): string[] {
+  const roots: string[] = [];
   for (const folder of state.folders) {
-    let root: string;
     try {
-      root = uriToPath(folder.uri);
+      roots.push(uriToPath(folder.uri));
     } catch {
-      continue; // dossier distant / virtuel : hors périmètre
+      // dossier distant / virtuel
     }
-    const project = await detectSymfonyProject(root);
-    if (!project) {
-      connection.console.info(`No Symfony project detected in ${root}`);
-      continue;
-    }
-    const projectState = new ProjectState(project, await readSettings(root));
-    state.projects.set(root, projectState);
-    connection.console.info(
-      `Symfony project detected: ${root} (symfony/framework-bundle ${project.frameworkBundleConstraint}, executor: ${projectState.settings.executor})`,
-    );
-    void rebuildTemplates(projectState);
-    void indexServices(projectState, 'all');
-    void indexRoutes(projectState, { console: 'startup' });
   }
+  return roots;
+}
+
+async function detectProjects(): Promise<void> {
+  for (const folder of folderRoots()) await detectFolder(folder);
+  scheduleStatus();
+}
+
+/** Projets Symfony du dossier : à la racine, dans un sous-dossier (monorepo), ou symfony.projectRoot. */
+async function detectFolder(folder: string): Promise<void> {
+  const { projectRoot } = await readSettings(folder);
+  state.folderProjectRoots.set(folder, projectRoot);
+  const projects = await findSymfonyProjects(folder, projectRoot);
+  if (projects.length === 0) {
+    const hint = projectRoot ? ` (symfony.projectRoot: ${projectRoot})` : '';
+    connection.console.info(`No Symfony project detected in ${folder}${hint}`);
+    return;
+  }
+  for (const project of projects) {
+    const projectState = new ProjectState(project, await readSettings(project.root));
+    projectState.folder = folder;
+    state.projects.set(project.root, projectState);
+    connection.console.info(
+      `Symfony project detected: ${project.root} (symfony/framework-bundle ${project.frameworkBundleConstraint}, executor: ${projectState.settings.executor})`,
+    );
+    void track(projectState, rebuildTemplates(projectState));
+    void track(projectState, indexServices(projectState, 'all'));
+    void track(projectState, indexRoutes(projectState, { console: 'startup' }));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// État des index (barre d'état du client, commande symfony.status)
+
+function heapMb(): number {
+  return Math.round(process.memoryUsage().heapUsed / (1024 * 1024));
+}
+
+/** Suit une tâche d'indexation ; logue la durée totale quand le projet est indexé la première fois. */
+async function track(project: ProjectState, work: Promise<unknown>): Promise<void> {
+  project.indexingCount++;
+  scheduleStatus();
+  try {
+    await work;
+  } finally {
+    project.indexingCount--;
+    scheduleStatus();
+    if (project.indexingCount === 0 && !project.readyLogged) {
+      project.readyLogged = true;
+      connection.console.info(
+        `Indexing complete in ${Date.now() - project.startedAt} ms (server heap ${heapMb()} MB) — ${project.root}`,
+      );
+    }
+  }
+}
+
+function projectStatus(p: ProjectState): ProjectStatus {
+  return {
+    root: p.root,
+    indexing: p.indexingCount > 0,
+    templates: p.templates.size,
+    routes: p.routes.size,
+    routeSource: p.hasConsoleRoutes ? 'debug:router' : 'static',
+    routesComplete: p.routes.complete,
+    services: p.services.serviceCount,
+    parameters: p.services.parameterCount,
+    containerXml: p.services.hasContainer,
+    translations: p.translations.size,
+    defaultLocale: p.translations.defaultLocale,
+    entities: p.entities.size,
+    console: p.console,
+  };
+}
+
+function currentStatus(): StatusNotification {
+  const projects = [...state.projects.values()].map(projectStatus);
+  return { indexing: projects.some((p) => p.indexing), projects, heapMb: heapMb() };
+}
+
+function scheduleStatus(): void {
+  debounce('status', 100, () => void connection.sendNotification(STATUS_NOTIFICATION, currentStatus()));
 }
 
 async function rebuildTemplates(project: ProjectState): Promise<void> {
@@ -272,8 +362,12 @@ async function indexRoutes(project: ProjectState, options: { console: 'startup' 
     return;
   }
   if (options.console === 'never') return;
-  if (options.console === 'startup' && !project.settings.runConsoleOnStartup) return;
+  if (options.console === 'startup' && !project.settings.runConsoleOnStartup) {
+    project.console = { state: 'disabled' };
+    return;
+  }
   if (!state.consoleAllowed) {
+    project.console = { state: 'untrusted' };
     connection.console.info('Workspace not trusted: bin/console is not run (static routes only).');
     return;
   }
@@ -283,10 +377,12 @@ async function indexRoutes(project: ProjectState, options: { console: 'startup' 
 async function runConsoleRoutes(project: ProjectState): Promise<boolean> {
   try {
     const stats = await project.refreshConsoleRoutes();
+    project.console = { state: 'ok' };
     connection.console.info(`Routes from debug:router: ${stats.routes} routes in ${stats.durationMs} ms — ${project.root}`);
     scheduleValidateAll();
     return true;
   } catch (err) {
+    project.console = { state: 'failed', message: errorMessage(err).split(/\r?\n/)[0] ?? '' };
     connection.console.warn(`debug:router failed, using static routes only: ${errorMessage(err)}`);
     return false;
   }
@@ -354,6 +450,7 @@ function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
 // Commande « Symfony: Refresh index »
 
 connection.onExecuteCommand(async ({ command }) => {
+  if (command === STATUS_COMMAND) return formatStatus(currentStatus());
   if (command !== REFRESH_COMMAND) return null;
   const summaries: string[] = [];
   for (const project of state.projects.values()) {
@@ -366,9 +463,9 @@ connection.onExecuteCommand(async ({ command }) => {
         connection.console.warn(`cache:warmup failed for ${project.root}: ${errorMessage(err)}`);
       }
     }
-    await rebuildTemplates(project);
-    await indexServices(project, 'all');
-    await indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' });
+    await track(project, rebuildTemplates(project));
+    await track(project, indexServices(project, 'all'));
+    await track(project, indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' }));
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
     summaries.push(
       `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
@@ -419,25 +516,25 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     const kind = FILE_CHANGE[change.type];
 
     const templates = project.applyFileChange(file, kind);
-    if (templates === 'rebuild') debounce(`templates:${project.root}`, 300, () => void rebuildTemplates(project));
+    if (templates === 'rebuild') debounce(`templates:${project.root}`, 300, () => void track(project, rebuildTemplates(project)));
     else indexChanged ||= templates;
 
     const services = project.serviceImpact(file, kind);
-    if (services) debounce(`services:${services}:${project.root}`, 500, () => void indexServices(project, services));
+    if (services) debounce(`services:${services}:${project.root}`, 500, () => void track(project, indexServices(project, services)));
 
     const routes = project.routeImpact(file);
     if (routes === 'rebuild') {
-      debounce(`routes:${project.root}`, 300, () => void indexRoutes(project, { console: 'never' }));
+      debounce(`routes:${project.root}`, 300, () => void track(project, indexRoutes(project, { console: 'never' })));
     } else if (routes === 'file' && state.parsers) {
       fileUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
     }
 
-    if (project.entityImpact(file) === 'rebuild') debounce(`entities:${project.root}`, 300, () => void indexEntities(project));
+    if (project.entityImpact(file) === 'rebuild') debounce(`entities:${project.root}`, 300, () => void track(project, indexEntities(project)));
     else if (file.endsWith('.php')) project.resetForms();
 
     const translations = project.translationImpact(file);
     if (translations === 'rebuild') {
-      debounce(`translations:${project.root}`, 300, () => void indexTranslations(project));
+      debounce(`translations:${project.root}`, 300, () => void track(project, indexTranslations(project)));
     } else if (translations === 'file') {
       fileUpdates.push(project.updateTranslationFile(file, kind).catch(() => false));
     }
@@ -546,13 +643,18 @@ function validate(uri: string): void {
   const doc = parsedDocument(uri);
   if (!doc?.path) return;
   const project = projectFor(doc.path);
-  if (!project || project.isVendorFile(doc.path)) return;
+  if (!project || project.isVendorFile(doc.path)) {
+    // Hors projet (ex. symfony.projectRoot modifié) : on efface d'éventuels diagnostics anciens.
+    void connection.sendDiagnostics({ uri, version: doc.version, diagnostics: [] });
+    return;
+  }
   // Index pas encore construit : pas de diagnostic de cette famille plutôt que des faux positifs.
   if (!project.templatesReady && !project.routesReady && !project.translationsReady) return;
+  const enabled = project.settings.diagnostics;
   const diagnostics: Diagnostic[] = [];
-  const templateCtx = project.templatesReady ? templateContextFor(doc) : undefined;
-  const routeCtx = project.routesReady ? routeContextFor(doc) : undefined;
-  const translationCtx = project.translationsReady ? translationContextFor(doc) : undefined;
+  const templateCtx = project.templatesReady && enabled.templates ? templateContextFor(doc) : undefined;
+  const routeCtx = project.routesReady && enabled.routes ? routeContextFor(doc) : undefined;
+  const translationCtx = project.translationsReady && enabled.translations ? translationContextFor(doc) : undefined;
   if (templateCtx) diagnostics.push(...templateDiagnostics(templateCtx, doc));
   if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc));
   if (translationCtx) diagnostics.push(...translationDiagnostics(translationCtx, doc));

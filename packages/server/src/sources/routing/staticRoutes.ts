@@ -111,6 +111,15 @@ async function importResource(
   }
   const isAttribute = type === 'attribute' || type === 'annotation' || type?.startsWith('attribute@') === true;
 
+  // Symfony 7.4 (recette par défaut) : routes des services tagués routing.controller, c'est-à-dire
+  // les classes à #[Route] autoconfigurées par le prototype `App\: { resource: ../src/ }`.
+  if (resource === 'routing.controllers') {
+    const src = path.join(ctx.root, 'src');
+    if ((await kind(src)) === 'dir') ctx.result.attributeImports.push({ target: src, ...opts });
+    else unresolved(ctx, resource);
+    return;
+  }
+
   if (resource.startsWith('@') || /[*?{[]/.test(resource)) {
     unresolved(ctx, resource); // ressource de bundle ou glob
     return;
@@ -427,6 +436,8 @@ export async function loadStaticRoutes(root: string, parsers: Parsers, env = 'de
       } catch {
         continue;
       }
+      // Pré-filtre : sans « Route » (attribut ou import), pas de route à parser.
+      if (!text.includes('Route')) continue;
       addRoutes(ctx, file, parseAttributeRoutes(parsers, file, text, imp, env));
     }
   }

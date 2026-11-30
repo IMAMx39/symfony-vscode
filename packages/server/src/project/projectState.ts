@@ -26,6 +26,7 @@ import {
 } from '../sources/translations/translationFiles';
 import type { SymfonyProject } from './detect';
 import type { SymfonySettings } from './settings';
+import type { ConsoleState } from './status';
 
 export type FileChange = 'created' | 'changed' | 'deleted';
 
@@ -125,6 +126,16 @@ export class ProjectState {
   private consoleRoutes: { routes: RouteInfo[]; ranAt: number } | undefined;
   /** Fichiers re-parsés après le dernier passage de la console : leur version statique fait foi. */
   private readonly changedSinceConsole = new Set<string>();
+
+  /** Dossier du workspace qui contient le projet (racine ou dossier parent d'un monorepo). */
+  folder = '';
+  /** Tâches d'indexation en cours (barre d'état). */
+  indexingCount = 0;
+  /** Début de la première indexation et fin déjà signalée (mesure de performance). */
+  startedAt = Date.now();
+  readyLogged = false;
+  /** Dernier passage de bin/console. */
+  console: { state: ConsoleState; message?: string } = { state: 'not-run' };
 
   constructor(
     readonly project: SymfonyProject,

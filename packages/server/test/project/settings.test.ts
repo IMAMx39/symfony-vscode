@@ -25,6 +25,14 @@ describe('normalizeSettings', () => {
     });
   });
 
+  it('racine du projet et familles de diagnostics (objet imbriqué, comme getConfiguration)', () => {
+    expect(DEFAULT_SETTINGS.projectRoot).toBe('');
+    expect(DEFAULT_SETTINGS.diagnostics).toEqual({ templates: true, routes: true, translations: true });
+    const s = normalizeSettings({ projectRoot: ' backend ', diagnostics: { translations: false, routes: 'non' } });
+    expect(s.projectRoot).toBe('backend');
+    expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false });
+  });
+
   it('retombe sur "local" pour un exécuteur inconnu', () => {
     expect(normalizeSettings({ executor: 'ssh' }).executor).toBe('local');
   });

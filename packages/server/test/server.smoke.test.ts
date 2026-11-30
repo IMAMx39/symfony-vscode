@@ -45,6 +45,8 @@ interface Session {
   connection: ProtocolConnection;
   logs: string[];
   registrations: string[];
+  /** Notifications symfony/status reçues. */
+  statuses: Array<{ indexing: boolean; projects: Array<{ root: string; indexing: boolean; routes: number }> }>;
   waitForLog(re: RegExp, timeoutMs?: number): Promise<string>;
   waitForDiagnostics(uri: string, predicate: (d: Diagnostic[]) => boolean): Promise<Diagnostic[]>;
 }
@@ -67,6 +69,7 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
   const connection = createProtocolConnection(new StreamMessageReader(child.stdout!), new StreamMessageWriter(child.stdin!));
   const logs: string[] = [];
   const registrations: string[] = [];
+  const statuses: Session['statuses'] = [];
   const diagnostics = new Map<string, Diagnostic[]>();
   let stderr = '';
   child.stderr!.on('data', (d: Buffer) => (stderr += d.toString()));
@@ -78,6 +81,9 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
     diagnostics.set(p.uri, p.diagnostics);
   });
   connection.onRequest(ConfigurationRequest.type, (params) => params.items.map(() => settings));
+  connection.onNotification('symfony/status', (status: Session['statuses'][number]) => {
+    statuses.push(status);
+  });
   connection.onRequest(RegistrationRequest.type, (p) => {
     registrations.push(...p.registrations.map((r) => r.method));
   });
@@ -89,6 +95,7 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
     connection,
     logs,
     registrations,
+    statuses,
     waitForLog: (re, timeoutMs) =>
       waitUntil(() => logs.find((l) => re.test(l)), () => `log ${re} non reçu.\n${context()}`, timeoutMs),
     waitForDiagnostics: (uri, predicate) =>
@@ -514,6 +521,77 @@ describe('serveur LSP : Doctrine et formulaires', () => {
       position: { line: 4, character: 41 },
     })) as LocationLink[];
     expect(optionDef[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'src/Form/PriceType.php')));
+  });
+});
+
+describe('serveur LSP : projets réels (jalon 6)', () => {
+  let session: Session | undefined;
+  const tmpDirs: string[] = [];
+  afterEach(async () => {
+    for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true });
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  function monorepo(): string {
+    const root = mkdtempSync(path.join(tmpdir(), 'sf-monorepo-'));
+    tmpDirs.push(root);
+    writeFileSync(path.join(root, 'composer.json'), JSON.stringify({ require: { php: '>=8.2' } }));
+    mkdirSync(path.join(root, 'backend/templates'), { recursive: true });
+    writeFileSync(path.join(root, 'backend/composer.json'), JSON.stringify({ require: { 'symfony/framework-bundle': '7.4.*' } }));
+    writeFileSync(path.join(root, 'backend/templates/base.html.twig'), '');
+    return root;
+  }
+
+  it('monorepo : projet Symfony détecté dans un sous-dossier', async () => {
+    const root = monorepo();
+    session = startServer();
+    await initialize(session, root);
+    await session.waitForLog(new RegExp(`Symfony project detected: ${path.join(root, 'backend').replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} `));
+    await session.waitForLog(/Indexing complete in \d+ ms \(server heap \d+ MB\)/);
+
+    const uri = await open(session, path.join(root, 'backend/templates/page.html.twig'), 'twig', "{% extends '' %}");
+    expect(await completionLabels(session, uri, 0, 12)).toEqual(['base.html.twig']);
+  });
+
+  it('état : notification symfony/status et commande symfony.status', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Indexing complete/);
+    const s = session;
+    const last = await waitUntil(
+      () => {
+        const status = s.statuses.at(-1);
+        return status && !status.indexing ? status : undefined;
+      },
+      () => `statuts reçus : ${JSON.stringify(s.statuses)}`,
+    );
+    expect(last.projects.map((p) => p.root)).toEqual([fixtureRoot]);
+    expect(s.statuses.some((st) => st.indexing)).toBe(true);
+
+    const text = (await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.status', arguments: [] })) as string;
+    expect(text).toContain(fixtureRoot);
+    expect(text).toMatch(/12 routes \(analyse statique/);
+    expect(text).toContain('bin/console : non exécuté (dossier non approuvé)');
+  });
+
+  it('symfony.diagnostics.templates = false : pas de diagnostic de template', async () => {
+    session = startServer({ executor: 'local', diagnostics: { templates: false } });
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Indexing complete/);
+    const uri = await open(session, path.join(fixtureRoot, 'templates/smoke-diag.html.twig'), 'twig', "{% include 'nope.html.twig' %}\n{{ path('nope') }}");
+    const diagnostics = await session.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diagnostics.map((d) => d.code)).toEqual(['route-not-found']);
   });
 });
 

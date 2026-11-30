@@ -16,6 +16,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:composer.json",
+    "workspaceContains:*/composer.json",
+    "workspaceContains:*/*/composer.json",
     "onLanguage:php",
     "onLanguage:twig",
     "onLanguage:yaml"
@@ -39,11 +41,22 @@
         "command": "symfony.refreshIndex",
         "title": "Refresh index",
         "category": "Symfony"
+      },
+      {
+        "command": "symfony.showStatus",
+        "title": "Show index status",
+        "category": "Symfony"
       }
     ],
     "configuration": {
       "title": "Symfony",
       "properties": {
+        "symfony.projectRoot": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Racine du projet Symfony (dossier de composer.json), relative au dossier du workspace. Vide = détection automatique : le dossier lui-même, sinon ses sous-dossiers sur deux niveaux (monorepo : backend/, apps/admin/…)."
+        },
         "symfony.runConsoleOnStartup": {
           "type": "boolean",
           "default": true,
@@ -58,7 +71,10 @@
         },
         "symfony.executor": {
           "type": "string",
-          "enum": ["local", "docker"],
+          "enum": [
+            "local",
+            "docker"
+          ],
           "enumDescriptions": [
             "Exécute `php bin/console` sur la machine hôte.",
             "Exécute `docker compose exec <service> php bin/console`."
@@ -90,6 +106,24 @@
           "default": "",
           "scope": "resource",
           "description": "XML du conteneur compilé. Vide = auto-détection dans var/cache/dev/*DebugContainer.xml."
+        },
+        "symfony.diagnostics.templates": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les diagnostics « template inconnu »."
+        },
+        "symfony.diagnostics.routes": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les diagnostics « route inconnue »."
+        },
+        "symfony.diagnostics.translations": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les diagnostics « traduction absente de la locale par défaut »."
         }
       }
     }
