@@ -2,4 +2,6 @@
 
 {% block body %}
     <p>À propos</p>
+    <p>{% trans with {'%site%': 'demo'} %}Welcome to %site%{% endtrans %}</p>
+    <p>{{ t('nav.blog')|trans }}</p>
 {% endblock %}

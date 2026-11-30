@@ -4,12 +4,21 @@ import { type ServiceData, ServiceIndex } from '../index/serviceIndex';
 import { findContainerXml, readContainerXml } from '../sources/services/containerXml';
 import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
+import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
 import type { Parsers } from '../parsing/parsers';
 import { readComposerInfo } from '../sources/composer';
 import { loadConsoleRoutes } from '../sources/routing/consoleRoutes';
 import { ControllerLocator } from '../sources/routing/controllerLocator';
 import { type StaticRoutes, importsCovering, loadStaticRoutes, parseAttributeFile } from '../sources/routing/staticRoutes';
 import { discoverTemplateRoots } from '../sources/templateRoots';
+import { type CatalogueFile, parseCatalogueFileName, readCatalogueFile } from '../sources/translations/catalogues';
+import { type TranslationConfig, readTranslationConfig } from '../sources/translations/translationConfig';
+import {
+  type TranslationDir,
+  discoverTranslationDirs,
+  isRestrictedDir,
+  loadCatalogueFiles,
+} from '../sources/translations/translationFiles';
 import type { SymfonyProject } from './detect';
 import type { SymfonySettings } from './settings';
 
@@ -29,6 +38,7 @@ export const WATCHED_GLOBS = [
   '**/config/packages/**',
   '**/config/services*.yaml',
   '**/var/cache/dev/*.xml',
+  '**/translations/**',
   ...[...new Set([...TEMPLATE_CONFIG_FILES, ...ROUTE_CONFIG_FILES])].map((f) => `**/${f}`),
 ];
 
@@ -39,6 +49,14 @@ export interface ServiceBuildStats {
   containerXml: string | undefined;
   /** Le XML existe mais n'a pas pu être lu. */
   containerError?: string;
+  durationMs: number;
+}
+
+export interface TranslationBuildStats {
+  keys: number;
+  domains: number;
+  files: number;
+  defaultLocale: string;
   durationMs: number;
 }
 
@@ -55,6 +73,11 @@ export interface RouteBuildStats {
   durationMs: number;
 }
 
+function isInside(dir: string, file: string): boolean {
+  const rel = path.relative(dir, file);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
 /** État d'un projet Symfony : réglages et index. Les lectures renvoient toujours l'état courant. */
 export class ProjectState {
   templates = TemplateIndex.empty();
@@ -64,11 +87,18 @@ export class ProjectState {
   routesReady = false;
   services = ServiceIndex.empty();
   servicesReady = false;
+  translations = TranslationIndex.empty();
+  translationsReady = false;
   locator: ControllerLocator | undefined;
 
   private templateGeneration = 0;
   private routeGeneration = 0;
   private serviceGeneration = 0;
+  private translationGeneration = 0;
+  private translationConfig: TranslationConfig | undefined;
+  private translationDirs: TranslationDir[] = [];
+  private translationLocales: TranslationLocales = { defaultLocale: 'en', fallbacks: [] };
+  private readonly catalogues = new Map<string, CatalogueFile>();
   private staticServices: ServiceData | undefined;
   private container: { data: ServiceData; file: string } | undefined;
   private staticRoutes: StaticRoutes | undefined;
@@ -94,8 +124,7 @@ export class ProjectState {
   }
 
   contains(file: string): boolean {
-    const rel = path.relative(this.root, file);
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    return isInside(this.root, file);
   }
 
   /** Fichier de vendor/ : on n'y publie pas de diagnostics. */
@@ -229,6 +258,85 @@ export class ProjectState {
     // Prototype `App\: { resource: ../src/ }` : un fichier PHP ajouté ou supprimé change la liste.
     if (rel.startsWith('src/') && file.endsWith('.php') && change !== 'changed') return 'static';
     return false;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Traductions
+
+  /**
+   * Relit la configuration du traducteur et tous les catalogues. Les `%paramètres%` de la config
+   * sont résolus avec l'index des services : à appeler après rebuildServices.
+   */
+  async rebuildTranslations(): Promise<TranslationBuildStats | undefined> {
+    const generation = ++this.translationGeneration;
+    const started = Date.now();
+    const config = await readTranslationConfig(this.root, (name) => this.services.getParameter(name)?.value);
+    // Sans default_locale statique : valeur du conteneur compilé (ou défaut du noyau, `en`).
+    const kernelLocale = this.services.getParameter('kernel.default_locale')?.value;
+    const defaultLocale = config.defaultLocale ?? (typeof kernelLocale === 'string' ? kernelLocale : 'en');
+    const locales: TranslationLocales = { defaultLocale, fallbacks: config.fallbacks };
+    const dirs = await discoverTranslationDirs(this.root, config);
+    const files = await loadCatalogueFiles(dirs, locales);
+    if (generation !== this.translationGeneration) return undefined;
+
+    this.translationConfig = config;
+    this.translationDirs = dirs;
+    this.translationLocales = locales;
+    this.catalogues.clear();
+    for (const f of files) this.catalogues.set(f.path, f);
+    this.translations = TranslationIndex.build(files, locales);
+    this.translationsReady = true;
+    return {
+      keys: this.translations.size,
+      domains: this.translations.domains().length,
+      files: files.length,
+      defaultLocale,
+      durationMs: Date.now() - started,
+    };
+  }
+
+  /** Catalogues dans l'ordre de chargement de Symfony : par dossier, puis par chemin. */
+  private orderedCatalogues(): CatalogueFile[] {
+    const ordered: CatalogueFile[] = [];
+    const remaining = new Map(this.catalogues);
+    for (const dir of this.translationDirs) {
+      const inDir = [...remaining.values()]
+        .filter((c) => isInside(dir.dir, c.path))
+        .map((c) => ({ c, rel: path.relative(dir.dir, c.path).split(path.sep).join('/') }))
+        .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+      for (const { c } of inDir) {
+        ordered.push(c);
+        remaining.delete(c.path);
+      }
+    }
+    return ordered;
+  }
+
+  /** Effet d'un changement de fichier sur les traductions (la config passe par les services). */
+  translationImpact(file: string): 'rebuild' | 'file' | false {
+    if (['config/bundles.php', 'vendor/composer/installed.json'].includes(this.rel(file))) return 'rebuild';
+    if (!this.translationsReady || !parseCatalogueFileName(path.basename(file))) return false;
+    if (this.translationDirs.some((d) => isInside(d.dir, file))) return 'file';
+    // Dossier configuré qui n'existait pas encore (translations/ créé après le démarrage).
+    const config = this.translationConfig;
+    if (config && [config.defaultPath, ...config.paths].some((d) => isInside(d, file))) return 'rebuild';
+    return false;
+  }
+
+  /** Relit un catalogue ; true si l'index a changé. */
+  async updateTranslationFile(file: string, change: FileChange): Promise<boolean> {
+    const dir = this.translationDirs.find((d) => isInside(d.dir, file));
+    if (!dir) return false;
+    const name = parseCatalogueFileName(path.basename(file));
+    const { defaultLocale, fallbacks } = this.translationLocales;
+    const wanted = !!name && (!isRestrictedDir(dir) || name.locale === defaultLocale || fallbacks.includes(name.locale));
+    const catalogue = change !== 'deleted' && wanted ? await readCatalogueFile(file) : undefined;
+    const before = this.catalogues.get(file);
+    if (catalogue) this.catalogues.set(file, catalogue);
+    else this.catalogues.delete(file);
+    if (JSON.stringify(before) === JSON.stringify(catalogue)) return false;
+    this.translations = TranslationIndex.build(this.orderedCatalogues(), this.translationLocales);
+    return true;
   }
 
   // -------------------------------------------------------------------------------------------

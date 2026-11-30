@@ -1,5 +1,8 @@
 {% extends '@Admin/layout.html.twig' %}
 
+{% trans_default_domain 'admin' %}
+
 {% block admin_body %}
-    <h2>Tableau de bord</h2>
+    <h2>{{ 'dashboard.title'|trans }}</h2>
+    <p>{{ 'dashboard.users'|trans }} — {{ 'home.title'|trans({}, 'messages') }}</p>
 {% endblock %}

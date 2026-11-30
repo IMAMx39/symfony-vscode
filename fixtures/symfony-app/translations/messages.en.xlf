@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file source-language="en" target-language="en" datatype="plaintext" original="file.ext">
+        <body>
+            <trans-unit id="home.title" resname="home.title">
+                <source>home.title</source>
+                <target>Welcome</target>
+            </trans-unit>
+            <trans-unit id="a1b2">
+                <source>home.subtitle</source>
+                <target>The demo website</target>
+            </trans-unit>
+            <trans-unit id="nav.blog" resname="nav.blog">
+                <source>nav.blog</source>
+                <target>Blog</target>
+            </trans-unit>
+            <trans-unit id="en-only" resname="home.english_only">
+                <source>home.english_only</source>
+                <target>Only in English</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

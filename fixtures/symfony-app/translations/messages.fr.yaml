@@ -1,0 +1,7 @@
+home:
+    title: Bienvenue
+    subtitle: 'Le site de démonstration'
+nav.blog: Blog
+contact:
+    success: 'Merci %name%, votre message est envoyé.'
+'Welcome to %site%': 'Bienvenue sur %site%'

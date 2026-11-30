@@ -43,6 +43,16 @@ function contentText(node: Node): string {
   return QUOTED.has(node.type) ? node.text.slice(1, -1) : node.text;
 }
 
+/** Littéral chaîne PHP ou Twig. */
+export function isStringNode(node: Node): boolean {
+  return node.type === 'string' || node.type === 'encapsed_string' || node.type === 'interpolated_string';
+}
+
+/** Contenu, plage (guillemets exclus) et caractère dynamique d'un nœud chaîne. */
+export function stringNodeReference(node: Node): Omit<StringReference, 'context'> {
+  return { name: contentText(node), range: contentRange(node), dynamic: isDynamic(node) };
+}
+
 /**
  * Chaînes capturées sous `capture` par les requêtes `queryNames` de la grammaire du document,
  * dans l'ordre du texte. Avec `around`, seule la ligne de cette position est interrogée.

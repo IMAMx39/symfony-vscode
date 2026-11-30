@@ -43,6 +43,11 @@ import { TEMPLATE_TRIGGER_CHARACTERS, templateCompletion } from './features/temp
 import { templateDefinition } from './features/templateDefinition';
 import { templateDiagnostics } from './features/templateDiagnostics';
 import type { TemplateContext } from './features/templateReferences';
+import { translationCompletion } from './features/translationCompletion';
+import { translationDefinition } from './features/translationDefinition';
+import { translationDiagnostics } from './features/translationDiagnostics';
+import { translationHover } from './features/translationHover';
+import type { TranslationContext } from './features/translationReferences';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
 import { Parsers, bundledAssets } from './parsing/parsers';
 import { detectSymfonyProject } from './project/detect';
@@ -198,11 +203,14 @@ async function rebuildTemplates(project: ProjectState): Promise<void> {
   }
 }
 
-/** Services et paramètres : XML du conteneur (s'il existe) + analyse statique de la config. */
+/**
+ * Services et paramètres : XML du conteneur (s'il existe) + analyse statique de la config.
+ * Puis les traductions, dont la config (`default_locale: '%app.locale%'`…) dépend des paramètres.
+ */
 async function indexServices(project: ProjectState, what: 'all' | 'static' | 'container'): Promise<void> {
   try {
     const stats = await project.rebuildServices(what);
-    if (!stats) return;
+    if (!stats) return; // supplantée : la reconstruction plus récente réindexera les traductions
     if (stats.containerError) connection.console.warn(`Container XML ignored: ${stats.containerError}`);
     const source = stats.containerXml ? `container XML + config` : 'config only, no container XML: run cache:warmup';
     connection.console.info(
@@ -210,6 +218,21 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
     );
   } catch (err) {
     connection.console.error(`Service indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
+  await indexTranslations(project);
+}
+
+/** Catalogues de traduction (XLIFF, YAML, JSON) de l'application, des bundles et des composants. */
+async function indexTranslations(project: ProjectState): Promise<void> {
+  try {
+    const stats = await project.rebuildTranslations();
+    if (!stats) return;
+    connection.console.info(
+      `Translations indexed: ${stats.keys} keys in ${stats.domains} domains (${stats.files} files, default locale ${stats.defaultLocale}) in ${stats.durationMs} ms — ${project.root}`,
+    );
+    scheduleValidateAll();
+  } catch (err) {
+    connection.console.error(`Translation indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
 }
 
@@ -275,6 +298,12 @@ function routeContextFor(doc: ParsedDocument): RouteContext | undefined {
   };
 }
 
+function translationContextFor(doc: ParsedDocument): TranslationContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers) return undefined;
+  return { parsers: state.parsers, translations: project.translations, projectRoot: project.root };
+}
+
 function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers) return undefined;
@@ -308,7 +337,8 @@ connection.onExecuteCommand(async ({ command }) => {
     await indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' });
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
     summaries.push(
-      `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services${warmup}`,
+      `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
+        `${project.translations.size} clés de traduction${warmup}`,
     );
   }
   const message = summaries.length
@@ -342,7 +372,7 @@ const FILE_CHANGE: Record<FileChangeType, FileChange> = {
 
 connection.onDidChangeWatchedFiles(({ changes }) => {
   let indexChanged = false;
-  const routeUpdates: Array<Promise<boolean>> = [];
+  const fileUpdates: Array<Promise<boolean>> = [];
   for (const change of changes) {
     let file: string;
     try {
@@ -365,12 +395,19 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     if (routes === 'rebuild') {
       debounce(`routes:${project.root}`, 300, () => void indexRoutes(project, { console: 'never' }));
     } else if (routes === 'file' && state.parsers) {
-      routeUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
+      fileUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
+    }
+
+    const translations = project.translationImpact(file);
+    if (translations === 'rebuild') {
+      debounce(`translations:${project.root}`, 300, () => void indexTranslations(project));
+    } else if (translations === 'file') {
+      fileUpdates.push(project.updateTranslationFile(file, kind).catch(() => false));
     }
   }
   if (indexChanged) scheduleValidateAll();
-  if (routeUpdates.length) {
-    void Promise.all(routeUpdates).then((changed) => {
+  if (fileUpdates.length) {
+    void Promise.all(fileUpdates).then((changed) => {
       if (changed.some(Boolean)) scheduleValidateAll();
     });
   }
@@ -395,6 +432,13 @@ function withRoutes<T>(fn: (ctx: RouteContext, doc: ParsedDocument, position: Po
   };
 }
 
+function withTranslations<T>(fn: (ctx: TranslationContext, doc: ParsedDocument, position: Position) => T | null): Provider<T> {
+  return (doc, position) => {
+    const ctx = translationContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
 function withServices<T>(fn: (ctx: ServiceContext, doc: ParsedDocument, position: Position) => T | null | Promise<T | null>): Provider<T> {
   return (doc, position) => {
     const ctx = serviceContextFor(doc);
@@ -406,13 +450,15 @@ const completionProviders: Array<Provider<CompletionItem[]>> = [
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
   withServices(serviceCompletion),
+  withTranslations(translationCompletion),
 ];
 const definitionProviders: Array<Provider<LocationLink[]>> = [
   withTemplates(templateDefinition),
   withRoutes(routeDefinition),
   withServices(serviceDefinition),
+  withTranslations(translationDefinition),
 ];
-const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover)];
+const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover), withTranslations(translationHover)];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {
   const document = documents.get(uri);
@@ -446,13 +492,15 @@ function validate(uri: string): void {
   if (!doc?.path) return;
   const project = projectFor(doc.path);
   if (!project || project.isVendorFile(doc.path)) return;
-  // Index pas encore construit : on ne publie rien plutôt que des faux positifs.
-  if (!project.templatesReady || !project.routesReady) return;
+  // Index pas encore construit : pas de diagnostic de cette famille plutôt que des faux positifs.
+  if (!project.templatesReady && !project.routesReady && !project.translationsReady) return;
   const diagnostics: Diagnostic[] = [];
-  const templateCtx = templateContextFor(doc);
-  const routeCtx = routeContextFor(doc);
+  const templateCtx = project.templatesReady ? templateContextFor(doc) : undefined;
+  const routeCtx = project.routesReady ? routeContextFor(doc) : undefined;
+  const translationCtx = project.translationsReady ? translationContextFor(doc) : undefined;
   if (templateCtx) diagnostics.push(...templateDiagnostics(templateCtx, doc));
   if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc));
+  if (translationCtx) diagnostics.push(...translationDiagnostics(translationCtx, doc));
   void connection.sendDiagnostics({ uri, version: doc.version, diagnostics });
 }
 

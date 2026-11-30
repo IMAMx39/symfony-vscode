@@ -295,7 +295,9 @@ describe('serveur LSP : routes', () => {
     await initialize(session, fixtureRoot, { workspaceTrusted: true });
     await session.waitForLog(/Routes from debug:router/);
     const message = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.refreshIndex', arguments: [] });
-    expect(message).toMatch(/^Index Symfony rafraîchi : 12 routes \(debug:router\), 10 templates, \d+ services\.$/);
+    expect(message).toMatch(
+      /^Index Symfony rafraîchi : 12 routes \(debug:router\), 10 templates, \d+ services, 10 clés de traduction\.$/,
+    );
   });
 
   it('un contrôleur modifié (didChangeWatchedFiles) met à jour les routes', async () => {
@@ -376,6 +378,80 @@ describe('serveur LSP : services et paramètres', () => {
       position: { line: 2, character: 22 },
     })) as LocationLink[];
     expect(def[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'src/Service/Mailer.php')));
+  });
+});
+
+describe('serveur LSP : traductions', () => {
+  let session: Session | undefined;
+  const tmpDirs: string[] = [];
+  afterEach(async () => {
+    for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true });
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('Twig : complétion, survol, définition et diagnostic « traduction absente »', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Translations indexed: 10 keys in 3 domains \(6 files, default locale fr\)/);
+
+    const file = path.join(fixtureRoot, 'templates/smoke-trans.html.twig');
+    const uri = await open(session, file, 'twig', "{{ ''|trans }}\n{{ 'nope.key'|trans }}\n{{ 'home.title'|trans }}");
+
+    expect(await completionLabels(session, uri, 0, 4)).toContain('home.title');
+
+    const hover = await session.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 2, character: 6 } });
+    expect((hover?.contents as MarkupContent).value).toContain('Bienvenue');
+
+    const def = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri },
+      position: { line: 2, character: 6 },
+    })) as LocationLink[];
+    expect(def[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'translations/messages.fr.yaml')));
+
+    const diagnostics = await session.waitForDiagnostics(uri, (d) => d.some((x) => x.code === 'translation-missing'));
+    expect(diagnostics.map((d) => [d.code, d.range.start.line])).toEqual([['translation-missing', 1]]);
+  });
+
+  it('un catalogue modifié (didChangeWatchedFiles) met à jour l’index', async () => {
+    const project = mkdtempSync(path.join(tmpdir(), 'sf-smoke-'));
+    tmpDirs.push(project);
+    writeFileSync(path.join(project, 'composer.json'), JSON.stringify({ require: { 'symfony/framework-bundle': '7.4.*' } }));
+    mkdirSync(path.join(project, 'translations'));
+    const catalogue = path.join(project, 'translations/messages.en.yaml');
+    writeFileSync(catalogue, 'hello: Hello\n');
+
+    session = startServer();
+    await initialize(session, project);
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Translations indexed: 1 keys/);
+
+    const uri = await open(session, path.join(project, 'templates/page.html.twig'), 'twig', "{{ ''|trans }}");
+    expect(await completionLabels(session, uri, 0, 4)).toEqual(['hello']);
+
+    writeFileSync(catalogue, 'hello: Hello\nbye: Bye\n');
+    await session.connection.sendNotification(DidChangeWatchedFilesNotification.type, {
+      changes: [{ uri: pathToUri(catalogue), type: FileChangeType.Changed }],
+    });
+    const started = Date.now();
+    let labels: string[] = [];
+    while (Date.now() - started < 5000) {
+      labels = await completionLabels(session, uri, 0, 4);
+      if (labels.includes('bye')) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(labels).toEqual(['bye', 'hello']);
   });
 });
 

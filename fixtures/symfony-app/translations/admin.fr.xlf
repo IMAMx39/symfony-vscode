@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="fr" trgLang="fr">
+    <file id="admin.fr">
+        <unit id="dashboard_title" name="dashboard.title">
+            <segment>
+                <source>dashboard.title</source>
+                <target>Tableau de bord</target>
+            </segment>
+        </unit>
+        <unit id="u2">
+            <segment>
+                <source>dashboard.users</source>
+                <target>Utilisateurs</target>
+            </segment>
+        </unit>
+    </file>
+</xliff>

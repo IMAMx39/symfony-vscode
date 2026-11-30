@@ -90,9 +90,10 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 4 : traductions
-- [ ] Index des clés par domaine (XLIFF et YAML).
-- [ ] Complétion et définition dans `->trans('…')`, `|trans`, `{% trans %}`, `t('…')`.
-- [ ] Diagnostic (avertissement) : clé absente de la locale par défaut.
+- [x] Index des clés par domaine (XLIFF et YAML).
+- [x] Complétion et définition dans `->trans('…')`, `|trans`, `{% trans %}`, `t('…')`.
+- [x] Diagnostic (avertissement) : clé absente de la locale par défaut.
+- [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 5 : Doctrine et formulaires (optionnel)
 - [ ] Complétion des noms de champs dans `findBy(['…'])` et `createQueryBuilder` à partir des attributs `#[ORM\Column]`.
@@ -109,6 +110,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - `bin/console` (exécute le code PHP du projet) : lancé automatiquement au démarrage seulement si le dossier est approuvé (Workspace Trust, transmis par `initializationOptions.workspaceTrusted`) et si `symfony.runConsoleOnStartup` est vrai. Sinon : analyse statique seule.
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
 - Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
+- Traductions : catalogues lus directement (pas de console), dans l'ordre de `FrameworkExtension` (composants validator/form/security-core, bundles, `translator.paths`, `default_path`, récursif). Pour les composants et les bundles, seules la locale par défaut et les fallbacks sont indexées. La locale par défaut vient de `framework.default_locale` (paramètres résolus via l'index des services, `%kernel.project_dir%` = racine locale), sinon de `kernel.default_locale` du conteneur. Diagnostic « traduction absente » seulement si le domaine a au moins un catalogue dans la locale par défaut.
 - Fixture : tous les composants `symfony/*` sont fixés en `7.4.*` (sans Flex, Composer installait des composants 8.x en dépendances transitives).
 
 ## Règles de code

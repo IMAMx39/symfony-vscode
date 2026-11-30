@@ -1,0 +1,1 @@
+cart.items: '{count, plural, =0 {Panier vide} one {# article} other {# articles}}'
