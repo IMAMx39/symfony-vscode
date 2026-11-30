@@ -43,6 +43,7 @@ symfony-vscode/
 - `symfony.phpPath` (défaut `php`)
 - `symfony.containerXmlPath` (auto-détecté dans `var/cache/dev/*DebugContainer.xml` si vide)
 - `symfony.dockerWorkdir` (ex. `/var/www/html`) : racine du projet dans le conteneur, pour convertir les chemins conteneur ↔ hôte
+- `symfony.diagnostics.templates|routes|translations|services|doctrine` (défaut `true`) : familles de diagnostics
 - `symfony.codeLens` (défaut `true`) : routes au-dessus des actions de contrôleur, usages en tête des templates
 
 ## Sources de données (par ordre de priorité)
@@ -116,12 +117,12 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture, vérification manuelle dans l'Extension Host.
 
 ### Jalon 8 : corrections rapides et diagnostics
-- [ ] Code action « Créer le template » sur le diagnostic de template inconnu.
-- [ ] Code action « Ajouter la clé » dans le catalogue de la locale par défaut (YAML ou XLIFF).
-- [ ] Paramètres de route : complétion dans `path('x', {…})` / `generateUrl('x', [...])`, diagnostic si un paramètre requis manque.
-- [ ] Diagnostic service ou paramètre inconnu en YAML (seulement si le XML du conteneur est présent).
-- [ ] Doctrine : diagnostic de champ inconnu dans `findBy` et le DQL du QueryBuilder.
-- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+- [x] Code action « Créer le template » sur le diagnostic de template inconnu.
+- [x] Code action « Ajouter la clé » dans le catalogue de la locale par défaut (YAML ou XLIFF).
+- [x] Paramètres de route : complétion dans `path('x', {…})` / `generateUrl('x', [...])`, diagnostic si un paramètre requis manque.
+- [x] Diagnostic service ou paramètre inconnu en YAML (seulement si le XML du conteneur est présent).
+- [x] Doctrine : diagnostic de champ inconnu dans `findBy` et le DQL du QueryBuilder.
+- [ ] **Acceptation** : tests unitaires et de bout en bout sur la fixture, aucun faux positif sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (à faire).
 
 ### Jalon 9 : Twig avancé
 - [ ] Complétion des noms de blocs du template parent dans `{% block %}`.
@@ -156,6 +157,10 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Projets : détectés à la racine de chaque dossier du workspace, sinon dans ses sous-dossiers sur deux niveaux (hors `vendor/`, `node_modules/`, `var/` et dossiers cachés) ; `symfony.projectRoot` force la racine. État des index : notification `symfony/status` et commande `symfony.status` (texte), réutilisables par un autre client que VS Code.
 - Usages (références inverses) : PHP et Twig de tout le projet, YAML de `config/` ; ni `vendor/`, `var/`, `public/`, `translations/` (déclarations), `node_modules/` ni dossiers cachés. Mêmes détections que la complétion, valeurs statiques seulement. Le contenu d'un document ouvert (même non enregistré) remplace celui du disque ; relu du disque à la fermeture. Un template est trouvé sous tous ses noms (`admin/x.html.twig`, `@Admin/x.html.twig`) ; une clé de traduction de domaine inconnu (variable) compte pour tous les domaines.
 - « Find All References » : symbole sous le curseur (chaîne reconnue), sinon déclaration sur la ligne (route `#[Route]`/YAML/XML, clé de catalogue, service ou paramètre YAML), sinon nom de classe PHP (ses services, alias compris), sinon template Twig courant. CodeLens cliquables via la commande client `symfony.showReferences` (uri, position, emplacements LSP), non déclarée par le serveur : chaque client l'implémente (VS Code : `editor.action.showReferences`).
+- Corrections rapides : « Créer le template » dans la première racine du projet de son namespace (squelette `extends 'base.html.twig'` + `block body` pour une page `.html.twig`, vide pour un fragment `_x` ou un autre format) ; « Ajouter la clé » dans chaque catalogue du projet de la locale par défaut (simple avant `+intl-icu`), sous la table YAML la plus profonde qui préfixe la clé, ou après la dernière unité XLIFF ; valeur provisoire `__clé` (convention de `translation:extract`). Domaine sans catalogue du projet : création de `<default_path>/<domaine>.<locale>.yaml`.
+- Paramètres de route : seuls les littéraux (hash Twig, tableau PHP) aux clés statiques sont vérifiés ; les paramètres `_x` (`_locale`…) viennent du contexte de la requête et ne sont pas exigés.
+- Services inconnus (YAML de `config/`) : avec le XML du conteneur seulement ; un service est connu s'il est dans le XML, la config statique ou `ContainerXXX/removed-ids.php` (privés inlinés, dossier désigné par le PHP voisin du XML). Ignorés : `@?id`, `decorates:`, chemins `@XBundle/…`, `alias:`/`parent:` hors d'une section `services:`, paramètres `.x`.
+- Champs Doctrine inconnus : entité connue seulement ; un chemin qui traverse une association (`p.category.name`) ou s'arrête sur un embarqué (`p.price`) n'est pas signalé. Analyse sur un arbre tree-sitter à part (asynchrone).
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
 - Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
 - Traductions : catalogues lus directement (pas de console), dans l'ordre de `FrameworkExtension` (composants validator/form/security-core, bundles, `translator.paths`, `default_path`, récursif). Pour les composants et les bundles, seules la locale par défaut et les fallbacks sont indexées. La locale par défaut vient de `framework.default_locale` (paramètres résolus via l'index des services, `%kernel.project_dir%` = racine locale), sinon de `kernel.default_locale` du conteneur. Diagnostic « traduction absente » seulement si le domaine a au moins un catalogue dans la locale par défaut.

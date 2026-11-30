@@ -98,6 +98,28 @@ describe('diagnostic : service ou paramètre inconnu (YAML)', () => {
     ).toEqual([]);
   });
 
+  it('ni chemin de bundle (@XBundle/…), ni alias: hors d’une section services: (mapping Doctrine)', async () => {
+    expect(
+      await diagnose(
+        "controllers:\n    resource: '@FrameworkBundle/Resources/config/routing/errors.php'\n",
+        ctx,
+        'config/routes/framework.yaml',
+      ),
+    ).toEqual([]);
+    expect(
+      await diagnose(`doctrine:
+    orm:
+        mappings:
+            App:
+                type: attribute
+                alias: App
+when@dev:
+    services:
+        app.x:
+            alias: nope.dev`),
+    ).toEqual([[9, 19, 'service-not-found', 'Service inconnu : « nope.dev »']]);
+  });
+
   it('sans XML du conteneur, hors config/ ou hors YAML : rien', async () => {
     expect(await diagnose("a: '@app.mailr'", withoutContainer)).toEqual([]);
     expect(await diagnose("a: '@app.mailr'", ctx, 'docker/x.yaml')).toEqual([]);

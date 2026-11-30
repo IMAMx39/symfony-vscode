@@ -3,6 +3,7 @@ import { EntityIndex } from '../index/entityIndex';
 import { RouteIndex, type RouteInfo } from '../index/routeIndex';
 import { type ServiceData, ServiceIndex } from '../index/serviceIndex';
 import { findContainerXml, readContainerXml } from '../sources/services/containerXml';
+import { readRemovedIds } from '../sources/services/removedIds';
 import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
 import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
@@ -135,7 +136,7 @@ export class ProjectState {
   private translationLocales: TranslationLocales = { defaultLocale: 'en', fallbacks: [] };
   private readonly catalogues = new Map<string, CatalogueFile>();
   private staticServices: ServiceData | undefined;
-  private container: { data: ServiceData; file: string } | undefined;
+  private container: { data: ServiceData; file: string; removedIds: Set<string> } | undefined;
   private staticRoutes: StaticRoutes | undefined;
   private consoleRoutes: { routes: RouteInfo[]; ranAt: number } | undefined;
   /** Fichiers re-parsés après le dernier passage de la console : leur version statique fait foi. */
@@ -278,7 +279,7 @@ export class ProjectState {
     if (generation !== this.serviceGeneration) return undefined;
     this.staticServices = staticData;
     this.container = container;
-    this.services = ServiceIndex.merge({ staticData, ...(container ? { container: container.data } : {}) });
+    this.services = ServiceIndex.merge({ staticData, ...(container ? { container: container.data, removedIds: container.removedIds } : {}) });
     this.servicesReady = true;
     return {
       services: this.services.serviceCount,
@@ -289,9 +290,11 @@ export class ProjectState {
     };
   }
 
-  private async readContainer(): Promise<{ data: ServiceData; file: string } | undefined> {
+  private async readContainer(): Promise<{ data: ServiceData; file: string; removedIds: Set<string> } | undefined> {
     const file = await findContainerXml(this.root, this.settings);
-    return file ? { data: await readContainerXml(file), file } : undefined;
+    if (!file) return undefined;
+    const [data, removedIds] = await Promise.all([readContainerXml(file), readRemovedIds(file)]);
+    return { data, file, removedIds };
   }
 
   /** Effet d'un changement de fichier sur les services. */
@@ -338,6 +341,11 @@ export class ProjectState {
       defaultLocale,
       durationMs: Date.now() - started,
     };
+  }
+
+  /** `framework.translator.default_path` : où créer un catalogue. */
+  get translationDefaultPath(): string {
+    return this.translationConfig?.defaultPath ?? path.join(this.root, 'translations');
   }
 
   /** Catalogues dans l'ordre de chargement de Symfony : par dossier, puis par chemin. */

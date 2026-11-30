@@ -244,6 +244,7 @@ describe('diagnostics', () => {
         message: 'Traduction absente pour la locale par défaut « fr » : « home.english_only » (domaine messages)',
         source: 'symfony',
         code: 'translation-missing',
+        data: { key: 'home.english_only', domain: 'messages' },
       },
       expect.objectContaining({
         range: { start: { line: 2, character: 4 }, end: { line: 2, character: 8 } },

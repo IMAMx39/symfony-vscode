@@ -117,13 +117,25 @@
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « route inconnue »."
+          "description": "Afficher les diagnostics « route inconnue » et « paramètre de route requis manquant »."
         },
         "symfony.diagnostics.translations": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
           "description": "Afficher les diagnostics « traduction absente de la locale par défaut »."
+        },
+        "symfony.diagnostics.services": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les diagnostics « service ou paramètre inconnu » dans le YAML de config/ (seulement si le XML du conteneur compilé est présent)."
+        },
+        "symfony.diagnostics.doctrine": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les diagnostics « champ d'entité inconnu » dans findBy() et le DQL du QueryBuilder."
         },
         "symfony.codeLens": {
           "type": "boolean",

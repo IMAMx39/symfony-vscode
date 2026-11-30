@@ -117,6 +117,7 @@ describe('diagnostics', () => {
         message: 'Template introuvable : « nope.html.twig »',
         source: 'symfony',
         code: 'template-not-found',
+        data: { template: 'nope.html.twig' },
       },
     ]);
   });

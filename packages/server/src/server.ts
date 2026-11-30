@@ -10,7 +10,10 @@
 //                                    Absent = non approuvé. Notification `symfony/workspaceTrusted`
 //                                    quand l'utilisateur approuve le dossier en cours de session.
 
+import { readFile } from 'node:fs/promises';
 import {
+  type CodeAction,
+  CodeActionKind,
   type CodeLens,
   CodeLensRefreshRequest,
   type CompletionItem,
@@ -33,7 +36,9 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { runConsole } from './console/executor';
+import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
+import { doctrineDiagnostics } from './features/doctrineDiagnostics';
 import { doctrineCompletion } from './features/doctrineCompletion';
 import { doctrineDefinition } from './features/doctrineDefinition';
 import type { DoctrineContext } from './features/doctrineReferences';
@@ -44,9 +49,11 @@ import { routeCompletion } from './features/routeCompletion';
 import { routeDefinition } from './features/routeDefinition';
 import { routeDiagnostics } from './features/routeDiagnostics';
 import { routeHover } from './features/routeHover';
+import { routeParameterCompletion, routeParameterDiagnostics } from './features/routeParameters';
 import type { RouteContext } from './features/routeReferences';
 import { SERVICE_TRIGGER_CHARACTERS, serviceCompletion } from './features/serviceCompletion';
 import { serviceDefinition } from './features/serviceDefinition';
+import { serviceDiagnostics } from './features/serviceDiagnostics';
 import { serviceHover } from './features/serviceHover';
 import type { ServiceContext } from './features/serviceReferences';
 import { type ReferenceContext, symfonyReferences } from './features/symfonyReferences';
@@ -85,6 +92,8 @@ const state = {
   supportsWatchedFilesRegistration: false,
   supportsDefinitionLinks: false,
   supportsCodeLensRefresh: false,
+  /** Le client sait créer un fichier depuis un WorkspaceEdit (« Créer le template »…). */
+  supportsCreateFile: false,
   /** Le client a approuvé le dossier : bin/console peut être exécuté. */
   consoleAllowed: false,
   projects: new Map<string, ProjectState>(),
@@ -110,6 +119,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   state.supportsWatchedFilesRegistration = caps.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
   state.supportsDefinitionLinks = caps.textDocument?.definition?.linkSupport === true;
   state.supportsCodeLensRefresh = caps.workspace?.codeLens?.refreshSupport === true;
+  const workspaceEdit = caps.workspace?.workspaceEdit;
+  state.supportsCreateFile = workspaceEdit?.documentChanges === true && (workspaceEdit.resourceOperations ?? []).includes('create');
   const options = params.initializationOptions as { workspaceTrusted?: unknown } | undefined;
   state.consoleAllowed = options?.workspaceTrusted === true;
   state.folders = params.workspaceFolders ?? (params.rootUri ? [{ uri: params.rootUri, name: 'root' }] : []);
@@ -122,6 +133,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       hoverProvider: true,
       referencesProvider: true,
       codeLensProvider: { resolveProvider: false },
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
@@ -690,6 +702,7 @@ function withServices<T>(fn: (ctx: ServiceContext, doc: ParsedDocument, position
 const completionProviders: Array<Provider<CompletionItem[]>> = [
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
+  withRoutes(routeParameterCompletion),
   withServices(serviceCompletion),
   withTranslations(translationCompletion),
   withDoctrine(doctrineCompletion),
@@ -745,6 +758,53 @@ connection.onReferences(({ textDocument, position, context }): Location[] | null
   return symfonyReferences(referenceContext(project, state.parsers), target, position, context.includeDeclaration);
 });
 
+/** Texte d'un fichier : celui de l'éditeur s'il est ouvert, sinon celui du disque. */
+async function readText(file: string): Promise<string> {
+  for (const document of documents.all()) {
+    try {
+      if (uriToPath(document.uri) === file) return document.getText();
+    } catch {
+      // document non local
+    }
+  }
+  return readFile(file, 'utf8');
+}
+
+/** Valeur d'une donnée de diagnostic (renvoyée telle quelle par le client). */
+function dataField(data: unknown, name: string): string | undefined {
+  const value = typeof data === 'object' && data !== null ? (data as Record<string, unknown>)[name] : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
+connection.onCodeAction(async ({ textDocument, context }): Promise<CodeAction[]> => {
+  let file: string;
+  try {
+    file = uriToPath(textDocument.uri);
+  } catch {
+    return [];
+  }
+  const project = projectFor(file);
+  if (!project) return [];
+  const actions: CodeAction[] = [];
+  for (const diagnostic of context.diagnostics) {
+    if (diagnostic.source !== 'symfony') continue;
+    if (diagnostic.code === 'template-not-found' && state.supportsCreateFile) {
+      const name = dataField(diagnostic.data, 'template');
+      const action = name ? createTemplateAction({ templates: project.templates, projectRoot: project.root }, name, diagnostic) : undefined;
+      if (action) actions.push(action);
+    } else if (diagnostic.code === 'translation-missing') {
+      const key = dataField(diagnostic.data, 'key');
+      const domain = dataField(diagnostic.data, 'domain');
+      if (key === undefined || domain === undefined) continue;
+      const ctx = { translations: project.translations, projectRoot: project.root, defaultPath: project.translationDefaultPath };
+      const found = await addTranslationActions(ctx, key, domain, diagnostic, readText);
+      // Création de fichier : seulement si le client la gère.
+      actions.push(...found.filter((a) => state.supportsCreateFile || !a.edit?.documentChanges));
+    }
+  }
+  return actions;
+});
+
 connection.onCodeLens(({ textDocument }): CodeLens[] => {
   const doc = parsedDocument(textDocument.uri);
   const project = projectFor(doc?.path);
@@ -773,10 +833,31 @@ function validate(uri: string): void {
   const templateCtx = project.templatesReady && enabled.templates ? templateContextFor(doc) : undefined;
   const routeCtx = project.routesReady && enabled.routes ? routeContextFor(doc) : undefined;
   const translationCtx = project.translationsReady && enabled.translations ? translationContextFor(doc) : undefined;
+  const serviceCtx = project.servicesReady && enabled.services ? serviceContextFor(doc) : undefined;
   if (templateCtx) diagnostics.push(...templateDiagnostics(templateCtx, doc));
-  if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc));
+  if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc), ...routeParameterDiagnostics(routeCtx, doc));
   if (translationCtx) diagnostics.push(...translationDiagnostics(translationCtx, doc));
-  void connection.sendDiagnostics({ uri, version: doc.version, diagnostics });
+  if (serviceCtx) diagnostics.push(...serviceDiagnostics(serviceCtx, doc));
+
+  const doctrineCtx = doc.grammar === 'php' && project.entitiesReady && enabled.doctrine ? doctrineContextFor(doc) : undefined;
+  if (!doctrineCtx || doctrineCtx.entities.size === 0) {
+    void connection.sendDiagnostics({ uri, version: doc.version, diagnostics });
+    return;
+  }
+  void (async () => {
+    // Analyse asynchrone (lecture des repositories) : sur un arbre à part, celui du cache pouvant
+    // être libéré par une nouvelle version du document pendant l'attente.
+    const own: ParsedDocument = { ...doc, tree: doctrineCtx.parsers.parse('php', doc.text) };
+    try {
+      diagnostics.push(...(await doctrineDiagnostics(doctrineCtx, own)));
+    } catch (err) {
+      connection.console.error(`Doctrine diagnostics failed for ${uri}: ${errorMessage(err)}`);
+    } finally {
+      own.tree.delete();
+    }
+    // Une version plus récente sera validée à son tour.
+    if (documents.get(uri)?.version === doc.version) void connection.sendDiagnostics({ uri, version: doc.version, diagnostics });
+  })();
 }
 
 function scheduleValidate(uri: string, delayMs = 200): void {

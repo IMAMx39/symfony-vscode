@@ -28,7 +28,7 @@ function created(action: CodeAction | undefined) {
   const changes = action?.edit?.documentChanges ?? [];
   const create = changes.find((c): c is CreateFile => 'kind' in c && c.kind === 'create');
   const edit = changes.find((c): c is TextDocumentEdit => 'textDocument' in c);
-  return { title: action?.title, file: create && rel(create.uri), content: edit?.edits.map((e) => e.newText).join('') ?? '' };
+  return { title: action?.title, file: create && rel(create.uri), content: edit?.edits.map((e) => ('newText' in e ? e.newText : '')).join('') ?? '' };
 }
 
 describe('code action « Créer le template »', () => {
@@ -66,12 +66,13 @@ describe('code action « Ajouter la clé »', () => {
 
   it('une action par catalogue du projet dans la locale par défaut (YAML imbriqué, ICU)', async () => {
     const actions = await addTranslationActions(ctx(), 'home.intro', 'messages', diagnostic, readText);
+    // Le catalogue simple d'abord, la variante ICU ensuite.
     expect(actions.map((a) => [a.title, a.isPreferred ?? false])).toEqual([
-      ['Ajouter « home.intro » à translations/messages+intl-icu.fr.yaml', true],
-      ['Ajouter « home.intro » à translations/messages.fr.yaml', false],
+      ['Ajouter « home.intro » à translations/messages.fr.yaml', true],
+      ['Ajouter « home.intro » à translations/messages+intl-icu.fr.yaml', false],
     ]);
-    expect(edits(actions[1]!)).toEqual([
-      ['translations/messages.fr.yaml', { range: { start: { line: 2, character: 31 }, end: { line: 2, character: 31 } }, newText: "\n    intro: '__home.intro'" }],
+    expect(edits(actions[0]!)).toEqual([
+      ['translations/messages.fr.yaml', { range: { start: { line: 2, character: 40 }, end: { line: 2, character: 40 } }, newText: "\n    intro: '__home.intro'" }],
     ]);
   });
 

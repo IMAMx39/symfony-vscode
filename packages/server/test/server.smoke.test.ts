@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  CodeActionRequest,
   CodeLensRefreshRequest,
   CodeLensRequest,
   CompletionRequest,
@@ -132,6 +133,7 @@ async function initialize(s: Session, folder: string, initializationOptions?: un
         didChangeConfiguration: { dynamicRegistration: true },
         didChangeWatchedFiles: { dynamicRegistration: true },
         codeLens: { refreshSupport: true },
+        workspaceEdit: { documentChanges: true, resourceOperations: ['create'] },
       },
       textDocument: { definition: { linkSupport: true }, publishDiagnostics: {} },
     },
@@ -687,6 +689,80 @@ describe('serveur LSP : références inverses et CodeLens (jalon 7)', () => {
     const blog = await openFixture(session, 'src/Controller/BlogController.php', 'php');
     expect(await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: blog } })).toEqual([]);
   });
+});
+
+describe('serveur LSP : corrections rapides et diagnostics (jalon 8)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  async function ready(): Promise<Session> {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Indexing complete/);
+    return s;
+  }
+
+  async function actionTitles(s: Session, uri: string, diagnostics: Diagnostic[]): Promise<string[]> {
+    const actions = await s.connection.sendRequest(CodeActionRequest.type, {
+      textDocument: { uri },
+      range: diagnostics[0]!.range,
+      context: { diagnostics },
+    });
+    return (actions ?? []).map((a) => a.title);
+  }
+
+  it('template et clé absents : « Créer le template », « Ajouter la clé » ; paramètre de route manquant', async () => {
+    const s = await ready();
+    const uri = await open(
+      s,
+      path.join(fixtureRoot, 'templates/smoke-actions.html.twig'),
+      'twig',
+      "{% include 'smoke/nouveau.html.twig' %}\n{{ 'home.nouveau'|trans }}\n{{ path('blog_show') }}",
+    );
+    const diagnostics = await s.waitForDiagnostics(uri, (d) => d.length === 3);
+    expect(diagnostics.map((d) => d.code)).toEqual(['template-not-found', 'route-parameter-missing', 'translation-missing']);
+    expect(await actionTitles(s, uri, [diagnostics[0]!])).toEqual(['Créer le template « templates/smoke/nouveau.html.twig »']);
+    expect(await actionTitles(s, uri, [diagnostics[2]!])).toEqual([
+      'Ajouter « home.nouveau » à translations/messages.fr.yaml',
+      'Ajouter « home.nouveau » à translations/messages+intl-icu.fr.yaml',
+    ]);
+  });
+
+  it('champ Doctrine inconnu dans findBy()', async () => {
+    const s = await ready();
+    const uri = await open(
+      s,
+      path.join(fixtureRoot, 'src/Repository/SmokeRepository.php'),
+      'php',
+      "<?php\nnamespace App\\Repository;\nclass ProductRepository {\n  public function f() { return $this->findBy(['nme' => 1]); }\n}",
+    );
+    const diagnostics = await s.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diagnostics.map((d) => [d.code, d.message])).toEqual([['doctrine-field-not-found', 'Champ inconnu pour l’entité Product : « nme »']]);
+  });
+
+  it.skipIf(!existsSync(path.join(fixtureRoot, 'var/cache/dev/App_KernelDevDebugContainer.xml')))(
+    'service inconnu dans le YAML de config/ (XML du conteneur présent)',
+    async () => {
+      const s = await ready();
+      const uri = await open(s, path.join(fixtureRoot, 'config/packages/smoke.yaml'), 'yaml', "a:\n    b: '@app.mailr'\n    c: '@app.mailer'");
+      const diagnostics = await s.waitForDiagnostics(uri, (d) => d.length > 0);
+      expect(diagnostics.map((d) => d.message)).toEqual(['Service inconnu : « app.mailr »']);
+    },
+  );
 });
 
 async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {

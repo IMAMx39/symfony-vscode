@@ -20,6 +20,7 @@ export function translationDiagnostics(ctx: TranslationContext, doc: ParsedDocum
       message: `Traduction absente pour la locale par défaut « ${locale} » : « ${ref.name} » (domaine ${ref.domain})`,
       source: 'symfony',
       code: 'translation-missing',
+      data: { key: ref.name, domain: ref.domain },
     });
   }
   return diagnostics;

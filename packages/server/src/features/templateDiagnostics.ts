@@ -33,6 +33,7 @@ export function templateDiagnostics(ctx: TemplateContext, doc: ParsedDocument): 
       message: `Template introuvable : « ${ref.name} »`,
       source: 'symfony',
       code: 'template-not-found',
+      data: { template: ref.name },
     });
   }
   return diagnostics;

@@ -25,8 +25,13 @@ export interface SymfonySettings {
 
 export interface DiagnosticSettings {
   templates: boolean;
+  /** Routes inconnues et paramètres requis manquants. */
   routes: boolean;
   translations: boolean;
+  /** Services et paramètres inconnus dans le YAML de config/. */
+  services: boolean;
+  /** Champs d'entité inconnus (findBy, DQL du QueryBuilder). */
+  doctrine: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
@@ -38,7 +43,7 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   containerXmlPath: '',
   runConsoleOnStartup: true,
   projectRoot: '',
-  diagnostics: Object.freeze({ templates: true, routes: true, translations: true }),
+  diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true }),
   codeLens: true,
 });
 
@@ -71,6 +76,8 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
       templates: bool(diag['templates'], d.diagnostics.templates),
       routes: bool(diag['routes'], d.diagnostics.routes),
       translations: bool(diag['translations'], d.diagnostics.translations),
+      services: bool(diag['services'], d.diagnostics.services),
+      doctrine: bool(diag['doctrine'], d.diagnostics.doctrine),
     },
     codeLens: bool(r['codeLens'], d.codeLens),
   };
