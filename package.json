@@ -1,0 +1,27 @@
+{
+  "name": "symfony-vscode-monorepo",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "packages/server",
+    "packages/vscode"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc -p packages/server && tsc -p packages/vscode",
+    "test": "npm run build && vitest run",
+    "test:watch": "vitest",
+    "grammars": "node scripts/build-grammars.mjs",
+    "fixture:setup": "node scripts/setup-fixture.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

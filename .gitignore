@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.vsix
+coverage/
+
+# Fixture Symfony : dépendances et cache générés par `npm run fixture:setup`
+fixtures/symfony-app/vendor/
+fixtures/symfony-app/var/
+fixtures/symfony-app/.env.local

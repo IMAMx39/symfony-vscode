@@ -1,0 +1,23 @@
+{
+  "name": "@symfony-vscode/server",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Serveur LSP Symfony, indépendant de l'éditeur (VS Code, Zed…).",
+  "license": "MIT",
+  "main": "dist/server.js",
+  "bin": {
+    "symfony-language-server": "dist/server.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "web-tree-sitter": "0.27.2",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "vscode-languageserver-protocol": "3.18.7"
+  }
+}

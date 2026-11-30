@@ -1,0 +1,15 @@
+{
+  "treeSitterCli": "0.27.2",
+  "php": {
+    "npm": "tree-sitter-php@0.24.2",
+    "file": "tree-sitter-php.wasm"
+  },
+  "yaml": {
+    "npm": "@tree-sitter-grammars/tree-sitter-yaml@0.7.1",
+    "file": "tree-sitter-yaml.wasm"
+  },
+  "twig": {
+    "git": "https://github.com/gbprod/tree-sitter-twig.git",
+    "commit": "2208d2a3c3ee7ef378e97df2e51c18feb7ee9dfc"
+  }
+}

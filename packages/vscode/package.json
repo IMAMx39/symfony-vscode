@@ -1,0 +1,77 @@
+{
+  "name": "symfony-vscode",
+  "displayName": "Symfony",
+  "description": "Complétion, navigation et diagnostics Symfony (routes, templates Twig, services, traductions).",
+  "version": "0.0.1",
+  "publisher": "symfony-vscode-dev",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:composer.json",
+    "onLanguage:php",
+    "onLanguage:twig",
+    "onLanguage:yaml"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Symfony",
+      "properties": {
+        "symfony.consolePath": {
+          "type": "string",
+          "default": "bin/console",
+          "scope": "resource",
+          "description": "Chemin de la console Symfony, relatif à la racine du projet (ou au dossier de travail du conteneur avec l'exécuteur docker)."
+        },
+        "symfony.executor": {
+          "type": "string",
+          "enum": ["local", "docker"],
+          "enumDescriptions": [
+            "Exécute `php bin/console` sur la machine hôte.",
+            "Exécute `docker compose exec <service> php bin/console`."
+          ],
+          "default": "local",
+          "scope": "resource",
+          "description": "Manière d'exécuter la console Symfony."
+        },
+        "symfony.dockerService": {
+          "type": "string",
+          "default": "php",
+          "scope": "resource",
+          "description": "Service docker compose qui exécute PHP (exécuteur docker)."
+        },
+        "symfony.dockerWorkdir": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "Racine du projet dans le conteneur (ex. /var/www/html). Sert à convertir les chemins conteneur ↔ hôte. Vide = dossier de travail par défaut du service."
+        },
+        "symfony.phpPath": {
+          "type": "string",
+          "default": "php",
+          "scope": "machine-overridable",
+          "description": "Binaire PHP local (exécuteur local)."
+        },
+        "symfony.containerXmlPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "XML du conteneur compilé. Vide = auto-détection dans var/cache/dev/*DebugContainer.xml."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "~1.91.0"
+  }
+}

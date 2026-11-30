@@ -1,0 +1,128 @@
+# Plan : extension VS Code pour Symfony (équivalent du Symfony Plugin de PhpStorm)
+
+## Contexte
+
+Je veux développer une extension VS Code qui apporte à Symfony ce que le **Symfony Plugin de PhpStorm** (Haehnchen/idea-php-symfony2-plugin) apporte à PhpStorm : complétion, navigation, diagnostics et liens entre PHP, Twig et YAML.
+
+Contraintes d'architecture :
+- **Client + serveur LSP**. Le serveur doit être réutilisable plus tard dans une extension Zed, donc **aucune dépendance à l'API VS Code côté serveur**.
+- Stack : **TypeScript strict**, Node.js LTS, `vscode-languageclient` / `vscode-languageserver`, `web-tree-sitter` (WASM) pour parser le PHP, le Twig et le YAML.
+- Projets Symfony cibles : **Symfony 6.4 / 7.x, PHP 8.2+**. Les routes sont déclarées en attributs `#[Route]` ; il faut aussi prendre en charge le YAML et le XML.
+- Les projets peuvent tourner **dans Docker**. La console Symfony doit pouvoir s'exécuter via `docker compose exec <service> php bin/console ...`.
+- L'extension doit **cohabiter avec Intelephense**. Elle ne réimplémente pas l'analyse PHP générique : elle ne traite que ce qui est propre à Symfony.
+
+## Structure du dépôt
+
+```
+symfony-vscode/
+├── package.json                # npm workspaces
+├── tsconfig.base.json
+├── packages/
+│   ├── server/                 # serveur LSP, indépendant de l'éditeur
+│   │   ├── src/
+│   │   │   ├── server.ts               # point d'entrée LSP
+│   │   │   ├── project/                # détection du projet Symfony, config
+│   │   │   ├── parsing/                # init tree-sitter, requêtes (.scm)
+│   │   │   ├── index/                  # index en mémoire : templates, routes, services, traductions
+│   │   │   ├── sources/                # lecteurs : container XML, debug:router JSON, fichiers twig, xliff/yaml
+│   │   │   ├── console/                # exécuteur bin/console (local | docker)
+│   │   │   └── features/               # completion, definition, references, diagnostics, codelens
+│   │   └── test/
+│   └── vscode/                 # client VS Code (fin)
+│       ├── src/extension.ts
+│       └── package.json        # manifest de l'extension, contributes.configuration
+└── fixtures/
+    └── symfony-app/            # mini projet Symfony utilisé par les tests
+```
+
+## Réglages de l'extension
+
+- `symfony.consolePath` (défaut `bin/console`)
+- `symfony.executor` : `"local"` | `"docker"`
+- `symfony.dockerService` (ex. `php`)
+- `symfony.phpPath` (défaut `php`)
+- `symfony.containerXmlPath` (auto-détecté dans `var/cache/dev/*DebugContainer.xml` si vide)
+- `symfony.dockerWorkdir` (ex. `/var/www/html`) : racine du projet dans le conteneur, pour convertir les chemins conteneur ↔ hôte
+
+## Sources de données (par ordre de priorité)
+
+1. **XML du conteneur compilé** (`var/cache/dev/App_KernelDevDebugContainer.xml`) : services, alias, tags, paramètres.
+2. **`bin/console debug:router --format=json`** : routes (nom, chemin, méthodes, contrôleur).
+3. **Parsing statique** (fallback si le cache est absent) : attributs `#[Route]` dans `src/`, fichiers `config/routes/*.yaml`, `config/services.yaml`.
+4. **Fichiers** : `templates/**/*.twig`, ainsi que les chemins Twig et namespaces `@Bundle/` lus dans `config/packages/twig.yaml` ; `translations/*.{xlf,yaml}`.
+
+Le serveur maintient un **index en mémoire**, reconstruit au démarrage puis mis à jour de façon incrémentale par un file watcher. Une commande `Symfony: Refresh index` lance `cache:warmup` puis réindexe.
+
+## Jalons
+
+Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas passer au jalon suivant sans que les critères d'acceptation soient vérifiés.**
+
+### Jalon 0 : squelette
+- [x] Monorepo npm workspaces, build `esbuild`, lancement F5 (Extension Development Host).
+- [x] Le client démarre le serveur ; le serveur logue « Symfony project detected » si `composer.json` contient `symfony/framework-bundle`.
+- [x] `web-tree-sitter` est initialisé avec les grammaires PHP, Twig et YAML (fichiers WASM embarqués dans le package).
+- [x] Exécuteur de console `local` et `docker`, avec timeout et gestion d'erreur.
+- [x] **Acceptation** : F5 ouvre `fixtures/symfony-app`, la détection apparaît dans l'output channel, `npm test` passe.
+
+### Jalon 1 : templates Twig
+- [ ] Index de tous les templates, avec leur nom logique (`base.html.twig`, `@Admin/x.html.twig`).
+- [ ] **Complétion** des noms de templates dans :
+  - [ ] PHP : `$this->render('…')`, `renderView`, `#[Template('…')]`
+  - [ ] Twig : `{% extends %}`, `{% include %}`, `{% embed %}`, `{% import %}`, `include()`
+- [ ] **Aller à la définition** (Ctrl+clic) sur ces chaînes.
+- [ ] **Diagnostic** si le template n'existe pas.
+- [ ] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
+
+### Jalon 2 : routes
+- [ ] Index des routes (debug:router JSON, sinon parsing des attributs `#[Route]` et du YAML).
+- [ ] Complétion et définition (vers la méthode du contrôleur) dans :
+  - [ ] PHP : `redirectToRoute`, `generateUrl`, `UrlGeneratorInterface::generate`
+  - [ ] Twig : `path()`, `url()`
+- [ ] Hover : chemin, méthodes HTTP, paramètres requis.
+- [ ] Diagnostic : route inconnue.
+- [ ] **Acceptation** : idem jalon 1.
+
+### Jalon 3 : services et paramètres
+- [ ] Lecture du XML du conteneur.
+- [ ] Complétion des IDs de services et des `%paramètres%` dans le YAML (`config/services.yaml`, `config/packages/*.yaml`).
+- [ ] Définition : ID de service vers la classe PHP.
+- [ ] Complétion de `#[Autowire(service: '…')]` et `#[Autowire('%…%')]`.
+- [ ] **Acceptation** : idem.
+
+### Jalon 4 : traductions
+- [ ] Index des clés par domaine (XLIFF et YAML).
+- [ ] Complétion et définition dans `->trans('…')`, `|trans`, `{% trans %}`, `t('…')`.
+- [ ] Diagnostic (avertissement) : clé absente de la locale par défaut.
+
+### Jalon 5 : Doctrine et formulaires (optionnel)
+- [ ] Complétion des noms de champs dans `findBy(['…'])` et `createQueryBuilder` à partir des attributs `#[ORM\Column]`.
+- [ ] Complétion des options des `FormType` les plus courants.
+
+## Décisions techniques
+
+- Grammaires tree-sitter : les `.wasm` sont versionnés dans `packages/server/grammars/` (versions dans `VERSIONS.json`, régénération : `npm run grammars`). PHP et YAML sont extraits des paquets npm ; Twig (`gbprod/tree-sitter-twig`) est recompilé avec `tree-sitter-cli`, car les `.wasm` publiés utilisent un format `dylink` refusé par `web-tree-sitter` 0.27. `web-tree-sitter` est figé en version exacte.
+- Fixture : `npm test` ne dépend ni de Composer ni de Docker ; un `DebugContainer.xml` et un `debug:router` JSON figés sont versionnés comme données de test.
+- XML du conteneur : lecture en streaming (`sax`), asynchrone.
+- Définition vers un contrôleur : résolution `Class::method` → fichier via le mapping PSR-4 de `composer.json`.
+
+## Règles de code
+
+- TypeScript `strict: true`, pas de `any` sans commentaire justificatif.
+- Le serveur ne doit **jamais** bloquer : l'indexation est asynchrone et les requêtes LSP répondent avec l'état courant de l'index.
+- Les requêtes tree-sitter sont stockées dans des fichiers `.scm`, une par contexte détecté.
+- Tests avec `vitest` sur `fixtures/symfony-app` (un vrai mini projet Symfony 7, sans `vendor/` versionné : prévoir un script de setup).
+- Chaque feature dans son propre fichier sous `features/`, enregistrée dans `server.ts`.
+- Pas de dépendance au fait que le cache soit chaud : le fallback statique doit toujours fonctionner, même dégradé.
+
+## Hors périmètre
+
+- Analyse PHP générique (types, classes, méthodes) : c'est le rôle d'Intelephense.
+- Publication sur le Marketplace (plus tard).
+- Extension Zed (projet séparé, qui réutilisera `packages/server`).
+
+## Méthode de travail attendue
+
+1. Commence par le **jalon 0** uniquement, montre-moi la structure et attends ma validation.
+2. Pour chaque jalon : écris d'abord les tests sur la fixture, puis l'implémentation.
+3. À la fin de chaque jalon, fais un résumé de ce qui marche, des limites connues et des commandes pour tester.
+4. Si un choix est ambigu ou risqué (perf d'indexation, parsing du XML volumineux, Docker), signale-le avant d'implémenter.

@@ -1,0 +1,18 @@
+{% extends 'base.html.twig' %}
+
+{% import 'macros/forms.html.twig' as forms %}
+{% from 'macros/forms.html.twig' import input %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block body %}
+    {% include 'home/_hero.html.twig' with {title: title} %}
+
+    {% embed 'components/card.html.twig' %}
+        {% block content %}{{ forms.input('email') }}{% endblock %}
+    {% endembed %}
+
+    {{ include('home/_hero.html.twig', {title: 'Encore'}) }}
+
+    <a href="{{ path('app_home') }}">Accueil</a>
+{% endblock %}

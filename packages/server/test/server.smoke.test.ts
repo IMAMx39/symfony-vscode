@@ -1,0 +1,221 @@
+// Test de bout en bout du serveur BUNDLÉ (dist/server.js), lancé en stdio comme le fait VS Code.
+// `npm test` lance le build avant vitest.
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  CompletionRequest,
+  ConfigurationRequest,
+  DefinitionRequest,
+  type Diagnostic,
+  DidChangeWatchedFilesNotification,
+  DidOpenTextDocumentNotification,
+  ExitNotification,
+  FileChangeType,
+  type InitializeParams,
+  InitializeRequest,
+  InitializedNotification,
+  type LocationLink,
+  LogMessageNotification,
+  type ProtocolConnection,
+  PublishDiagnosticsNotification,
+  RegistrationRequest,
+  ShutdownRequest,
+} from 'vscode-languageserver-protocol';
+import { StreamMessageReader, StreamMessageWriter, createProtocolConnection } from 'vscode-languageserver-protocol/node';
+import { pathToUri } from '../src/project/uri';
+import { fixtureRoot, serverRoot } from './helpers';
+
+const serverJs = path.join(serverRoot, 'dist/server.js');
+
+interface Session {
+  child: ChildProcess;
+  connection: ProtocolConnection;
+  logs: string[];
+  registrations: string[];
+  waitForLog(re: RegExp, timeoutMs?: number): Promise<string>;
+  waitForDiagnostics(uri: string, predicate: (d: Diagnostic[]) => boolean): Promise<Diagnostic[]>;
+}
+
+function waitUntil<T>(probe: () => T | undefined, describe: () => string, timeoutMs = 10_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = (): void => {
+      const value = probe();
+      if (value !== undefined) return resolve(value);
+      if (Date.now() - started > timeoutMs) return reject(new Error(describe()));
+      setTimeout(tick, 20);
+    };
+    tick();
+  });
+}
+
+function startServer(): Session {
+  const child = spawn(process.execPath, [serverJs, '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const connection = createProtocolConnection(new StreamMessageReader(child.stdout!), new StreamMessageWriter(child.stdin!));
+  const logs: string[] = [];
+  const registrations: string[] = [];
+  const diagnostics = new Map<string, Diagnostic[]>();
+  let stderr = '';
+  child.stderr!.on('data', (d: Buffer) => (stderr += d.toString()));
+
+  connection.onNotification(LogMessageNotification.type, ({ message }) => logs.push(message));
+  connection.onNotification(PublishDiagnosticsNotification.type, (p) => diagnostics.set(p.uri, p.diagnostics));
+  connection.onRequest(ConfigurationRequest.type, (params) => params.items.map(() => ({ executor: 'local' })));
+  connection.onRequest(RegistrationRequest.type, (p) => {
+    registrations.push(...p.registrations.map((r) => r.method));
+  });
+  connection.listen();
+
+  const context = () => `Logs :\n${logs.join('\n')}\nstderr :\n${stderr}`;
+  return {
+    child,
+    connection,
+    logs,
+    registrations,
+    waitForLog: (re, timeoutMs) =>
+      waitUntil(() => logs.find((l) => re.test(l)), () => `log ${re} non reçu.\n${context()}`, timeoutMs),
+    waitForDiagnostics: (uri, predicate) =>
+      waitUntil(
+        () => {
+          const d = diagnostics.get(uri);
+          return d && predicate(d) ? d : undefined;
+        },
+        () => `diagnostics attendus pour ${uri} : ${JSON.stringify(diagnostics.get(uri))}\n${context()}`,
+      ),
+  };
+}
+
+async function initialize(s: Session, folder: string): Promise<void> {
+  const uri = pathToUri(folder);
+  const params: InitializeParams = {
+    processId: process.pid,
+    rootUri: uri,
+    workspaceFolders: [{ uri, name: path.basename(folder) }],
+    capabilities: {
+      workspace: {
+        configuration: true,
+        workspaceFolders: true,
+        didChangeConfiguration: { dynamicRegistration: true },
+        didChangeWatchedFiles: { dynamicRegistration: true },
+      },
+      textDocument: { definition: { linkSupport: true }, publishDiagnostics: {} },
+    },
+  };
+  await s.connection.sendRequest(InitializeRequest.type, params);
+  await s.connection.sendNotification(InitializedNotification.type, {});
+}
+
+async function open(s: Session, file: string, languageId: string, text: string): Promise<string> {
+  const uri = pathToUri(file);
+  await s.connection.sendNotification(DidOpenTextDocumentNotification.type, {
+    textDocument: { uri, languageId, version: 1, text },
+  });
+  return uri;
+}
+
+async function completionLabels(s: Session, uri: string, line: number, character: number): Promise<string[]> {
+  const res = await s.connection.sendRequest(CompletionRequest.type, { textDocument: { uri }, position: { line, character } });
+  const items = Array.isArray(res) ? res : (res?.items ?? []);
+  return items.map((i) => i.label);
+}
+
+describe('serveur LSP (bundle)', () => {
+  let session: Session | undefined;
+  const tmpDirs: string[] = [];
+  afterEach(async () => {
+    for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true });
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('le bundle existe (lancer `npm run build`)', () => {
+    expect(existsSync(serverJs)).toBe(true);
+  });
+
+  it('logue « Symfony project detected » et initialise tree-sitter sur la fixture', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    const detected = await session.waitForLog(/Symfony project detected/);
+    expect(detected).toContain(fixtureRoot);
+    await session.waitForLog(/tree-sitter ready \(php, twig, yaml\)/);
+    await session.waitForLog(/Templates indexed: 10 templates/);
+    expect(session.logs.some((l) => /error/i.test(l))).toBe(false);
+    expect(session.registrations).toContain('workspace/didChangeWatchedFiles');
+  });
+
+  it('ne détecte rien hors projet Symfony', async () => {
+    session = startServer();
+    const notSymfony = path.join(serverRoot, 'test');
+    await initialize(session, notSymfony);
+    await session.waitForLog(/No Symfony project detected/);
+    expect(session.logs.some((l) => /Symfony project detected/.test(l) && !/No Symfony/.test(l))).toBe(false);
+  });
+
+  it('templates : complétion, définition et diagnostics via LSP', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Templates indexed/);
+
+    const file = path.join(fixtureRoot, 'src/Controller/SmokeController.php');
+    const text = "<?php\n$this->render('');\n$this->render('base.html.twig');\n$this->render('nope.html.twig');\n";
+    const uri = await open(session, file, 'php', text);
+
+    const diags = await session.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diags.map((d) => [d.range.start.line, d.code])).toEqual([[3, 'template-not-found']]);
+
+    const labels = await completionLabels(session, uri, 1, 15);
+    expect(labels).toContain('base.html.twig');
+    expect(labels).toContain('@Admin/dashboard.html.twig');
+
+    const def = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri },
+      position: { line: 2, character: 17 },
+    })) as LocationLink[];
+    expect(def[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'templates/base.html.twig')));
+  });
+
+  it('templates : un fichier créé (didChangeWatchedFiles) est ajouté à l’index', async () => {
+    const project = mkdtempSync(path.join(tmpdir(), 'sf-smoke-'));
+    tmpDirs.push(project);
+    writeFileSync(path.join(project, 'composer.json'), JSON.stringify({ require: { 'symfony/framework-bundle': '7.4.*' } }));
+    mkdirSync(path.join(project, 'templates'));
+    writeFileSync(path.join(project, 'templates/base.html.twig'), '');
+
+    session = startServer();
+    await initialize(session, project);
+    await session.waitForLog(/Templates indexed: 1 templates/);
+
+    const uri = await open(session, path.join(project, 'templates/page.html.twig'), 'twig', "{% extends '' %}");
+    expect(await completionLabels(session, uri, 0, 12)).toEqual(['base.html.twig']);
+
+    const created = path.join(project, 'templates/nouveau.html.twig');
+    writeFileSync(created, '');
+    await session.connection.sendNotification(DidChangeWatchedFilesNotification.type, {
+      changes: [{ uri: pathToUri(created), type: FileChangeType.Created }],
+    });
+    const labels = await waitForLabels(session, uri, (l) => l.includes('nouveau.html.twig'));
+    expect(labels).toEqual(['base.html.twig', 'nouveau.html.twig']);
+  });
+});
+
+async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {
+  const started = Date.now();
+  for (;;) {
+    const labels = await completionLabels(s, uri, 0, 12);
+    if (ok(labels) || Date.now() - started > 5000) return labels;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
