@@ -50,6 +50,14 @@ const xml = readFileSync(path.join(cacheDir, xmlName), 'utf8').replace(
 writeFileSync(path.join(dataDir, 'container.xml'), xml);
 console.log(`Données figées : ${xmlName} → ${path.relative(repo, dataDir)}/container.xml`);
 
+// Services privés retirés du XML (inlinés ou inutilisés) : ContainerXXX/removed-ids.php du
+// conteneur courant, désigné par le fichier PHP voisin du XML. Il ne contient que des ID.
+const loader = readFileSync(path.join(cacheDir, xmlName.replace(/\.xml$/, '.php')), 'utf8');
+const containerDir = /__DIR__\s*\.\s*'\/(Container\w+)\//.exec(loader)?.[1];
+if (!containerDir) throw new Error('Dossier du conteneur compilé introuvable');
+writeFileSync(path.join(dataDir, 'removed-ids.php'), readFileSync(path.join(cacheDir, containerDir, 'removed-ids.php'), 'utf8'));
+console.log(`Données figées : ${containerDir}/removed-ids.php → ${path.relative(repo, dataDir)}/removed-ids.php`);
+
 // Options de chaque type de formulaire selon debug:form (oracle des tests) : propres, surchargées,
 // héritées des parents et apportées par les extensions.
 const formTypes = JSON.parse(run('php', ['bin/console', 'debug:form', '--format=json'], true));

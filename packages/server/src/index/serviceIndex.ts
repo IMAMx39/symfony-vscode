@@ -42,13 +42,15 @@ export class ServiceIndex {
     private readonly services: ReadonlyMap<string, ServiceDefinition>,
     private readonly parameters: ReadonlyMap<string, ParameterInfo>,
     readonly hasContainer: boolean,
+    /** Services retirés du conteneur compilé (removed-ids.php) : ils existent, sans définition. */
+    private readonly removedIds: ReadonlySet<string> = new Set(),
   ) {}
 
   static empty(): ServiceIndex {
     return new ServiceIndex(new Map(), new Map(), false);
   }
 
-  static merge(input: { container?: ServiceData; staticData: ServiceData }): ServiceIndex {
+  static merge(input: { container?: ServiceData; staticData: ServiceData; removedIds?: ReadonlySet<string> }): ServiceIndex {
     const services = new Map(input.staticData.services);
     for (const [id, def] of input.container?.services ?? []) {
       const declaration = services.get(id)?.declaration;
@@ -59,7 +61,7 @@ export class ServiceIndex {
       const declaration = parameters.get(name)?.declaration;
       parameters.set(name, declaration ? { ...p, declaration } : p);
     }
-    return new ServiceIndex(services, parameters, input.container !== undefined);
+    return new ServiceIndex(services, parameters, input.container !== undefined, input.removedIds);
   }
 
   get serviceCount(): number {
@@ -85,6 +87,11 @@ export class ServiceIndex {
 
   getService(id: string): ServiceDefinition | undefined {
     return this.services.get(id);
+  }
+
+  /** Le service existe : défini, ou retiré du conteneur compilé (privé inliné…). */
+  hasService(id: string): boolean {
+    return this.services.has(id) || this.removedIds.has(id);
   }
 
   /** Classe d'un service, alias suivis. Un ID inconnu en forme de FQCN est sa propre classe. */

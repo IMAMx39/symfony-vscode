@@ -18,6 +18,10 @@ export interface SymbolReference {
   range: Range;
   /** `%nom` sans % fermant (frappe en cours). */
   unclosed: boolean;
+  /** `@?id` : référence facultative (pas d'erreur si le service manque). */
+  optional?: boolean;
+  /** Clé YAML qui porte la valeur (`alias`, `decorates`, `parent`). */
+  key?: string;
 }
 
 /** Ce dont les fonctionnalités « services » ont besoin. */
@@ -72,7 +76,15 @@ export function percentSegments(content: string): Array<{ start: number; end: nu
 }
 
 function whole(kind: SymbolKind, ref: StringReference, offset = 0): SymbolReference {
-  return { kind, name: ref.name.slice(offset), range: sub(ref.range, offset, ref.name.length), unclosed: false };
+  const key = ref.context['key'];
+  return {
+    kind,
+    name: ref.name.slice(offset),
+    range: sub(ref.range, offset, ref.name.length),
+    unclosed: false,
+    ...(offset === 2 ? { optional: true } : {}),
+    ...(key !== undefined ? { key } : {}),
+  };
 }
 
 /** Interprète une chaîne capturée selon son contexte. */

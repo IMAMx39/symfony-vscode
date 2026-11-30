@@ -15,7 +15,7 @@ import type { Parsers } from '../parsing/parsers';
 import { offsetInNode, positionInNode, stringNodeAt, stringNodeReference } from '../parsing/stringReferences';
 import type { RepositoryResolver } from '../sources/doctrine/repositoryResolver';
 import { repositoryEntityFromClass } from '../sources/doctrine/repositoryResolver';
-import { argument, phpArguments } from '../sources/php/phpArguments';
+import { argument, arrayElements, phpArguments } from '../sources/php/phpArguments';
 import { type PhpScope, classReference, declaredClassType, fileScope } from '../sources/php/phpNames';
 
 /** Ce dont les fonctionnalités « Doctrine » ont besoin. */
@@ -279,4 +279,84 @@ export async function doctrineFieldAt(ctx: DoctrineContext, doc: ParsedDocument,
   if (!str) return undefined;
   const s = scopeFor(ctx, doc, str);
   return (await criteriaReference(s, str)) ?? (await dqlReference(s, str, position));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Toutes les références du document (diagnostics)
+
+export interface FieldUse {
+  entity: string;
+  path: string;
+  range: Range;
+}
+
+/** Chaînes du QueryBuilder qui appartiennent directement à cet appel (concaténations comprises). */
+function callStrings(call: Node): Node[] {
+  const args = call.childForFieldName('arguments');
+  if (!args) return [];
+  return [...args.descendantsOfType('string'), ...args.descendantsOfType('encapsed_string')].filter(
+    (str): str is Node => str !== null && callOfArgument(str)?.id === call.id,
+  );
+}
+
+/** `alias.champ` du DQL : ni après un caractère de nom, `:` (paramètre) ou `\`, ni dans un littéral '…'. */
+function dqlPaths(content: string): Array<{ alias: string; path: string; offset: number }> {
+  const found: Array<{ alias: string; path: string; offset: number }> = [];
+  for (const m of content.matchAll(/([A-Za-z_]\w*)\.([A-Za-z_][\w.]*)/g)) {
+    const index = m.index;
+    if (index > 0 && /[\w.:\$]/.test(content[index - 1]!)) continue;
+    if ((content.slice(0, index).match(/'/g)?.length ?? 0) % 2 === 1) continue;
+    found.push({ alias: m[1]!, path: m[2]!.replace(/\.+$/, ''), offset: index + m[1]!.length + 1 });
+  }
+  return found;
+}
+
+/** Champs utilisés dans les critères findBy() et le DQL du QueryBuilder, entité connue. */
+export async function findDoctrineFieldUses(ctx: DoctrineContext, doc: ParsedDocument): Promise<FieldUse[]> {
+  if (doc.grammar !== 'php' || ctx.entities.size === 0) return [];
+  const uses: FieldUse[] = [];
+  const root = doc.tree.rootNode;
+
+  const criteria = new Map<number, { call: Node; method: string }>();
+  for (const match of ctx.parsers.query('php', 'doctrine-criteria')?.matches(root) ?? []) {
+    const call = match.captures.find((c) => c.name === 'call')?.node;
+    const method = match.captures.find((c) => c.name === 'method')?.node.text;
+    if (call && method) criteria.set(call.id, { call, method });
+  }
+  for (const { call, method } of criteria.values()) {
+    const object = call.childForFieldName('object');
+    const entity = object ? await expressionEntity(scopeFor(ctx, doc, call), object) : undefined;
+    if (!entity || !ctx.entities.entity(entity)) continue;
+    const args = phpArguments(call.childForFieldName('arguments'));
+    const slots = [argument(args, 0, 'criteria'), ...(method === 'count' ? [] : [argument(args, 1, 'orderBy')])];
+    for (const { key } of slots.flatMap((slot) => arrayElements(slot))) {
+      if (!key || (key.type !== 'string' && key.type !== 'encapsed_string')) continue;
+      const ref = stringNodeReference(key);
+      if (!ref.dynamic && ref.name !== '') uses.push({ entity, path: ref.name, range: ref.range });
+    }
+  }
+
+  const aliasesByFunction = new Map<number, Map<string, string>>();
+  const calls = new Map<number, Node>();
+  for (const match of ctx.parsers.query('php', 'doctrine-querybuilder')?.matches(root) ?? []) {
+    const call = match.captures.find((c) => c.name === 'call')?.node;
+    if (call) calls.set(call.id, call);
+  }
+  for (const call of calls.values()) {
+    const s = scopeFor(ctx, doc, call);
+    let aliases = aliasesByFunction.get(s.fn.id);
+    if (!aliases) aliasesByFunction.set(s.fn.id, (aliases = await dqlAliases(s)));
+    if (aliases.size === 0) continue;
+    for (const str of callStrings(call)) {
+      const ref = stringNodeReference(str);
+      if (ref.dynamic) continue;
+      for (const p of dqlPaths(ref.name)) {
+        const entity = aliases.get(p.alias);
+        if (!entity || p.path === '') continue;
+        // +1 : guillemet ouvrant.
+        uses.push({ entity, path: p.path, range: { start: positionInNode(str, p.offset + 1), end: positionInNode(str, p.offset + 1 + p.path.length) } });
+      }
+    }
+  }
+  return uses.sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character);
 }
