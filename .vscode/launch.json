@@ -9,7 +9,22 @@
         "--extensionDevelopmentPath=${workspaceFolder}/packages/vscode",
         "${workspaceFolder}/fixtures/symfony-app"
       ],
-      "outFiles": ["${workspaceFolder}/packages/vscode/dist/**/*.js"],
+      "outFiles": [
+        "${workspaceFolder}/packages/vscode/dist/**/*.js"
+      ],
+      "preLaunchTask": "npm: build"
+    },
+    {
+      "name": "Extension Symfony (autre projet)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/packages/vscode",
+        "${input:symfonyProject}"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/packages/vscode/dist/**/*.js"
+      ],
       "preLaunchTask": "npm: build"
     },
     {
@@ -18,13 +33,25 @@
       "request": "attach",
       "port": 6009,
       "restart": true,
-      "outFiles": ["${workspaceFolder}/packages/vscode/dist/server/**/*.js"]
+      "outFiles": [
+        "${workspaceFolder}/packages/vscode/dist/server/**/*.js"
+      ]
     }
   ],
   "compounds": [
     {
       "name": "Extension + serveur",
-      "configurations": ["Extension Symfony (fixture)", "Attacher au serveur LSP"]
+      "configurations": [
+        "Extension Symfony (fixture)",
+        "Attacher au serveur LSP"
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "symfonyProject",
+      "type": "promptString",
+      "description": "Chemin du projet Symfony à ouvrir (dossier qui contient composer.json)"
     }
   ]
 }

@@ -100,6 +100,48 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Complétion des options des `FormType` les plus courants.
 - [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
+### Jalon 6 : projets réels
+- [x] Paquet installable : `npm run package` produit `symfony-vscode.vsix` ; configuration F5 « Extension Symfony (autre projet) ».
+- [ ] Détection d'un projet Symfony dans un sous-dossier du workspace (monorepo : `backend/`, `app/`…) ; réglage `symfony.projectRoot` pour forcer la racine.
+- [ ] Indicateur dans la barre d'état (indexation en cours, nombre de routes, services, traductions, état de la console) et commande « Symfony: Show index status ».
+- [ ] Réglages pour activer ou désactiver chaque famille de diagnostics (templates, routes, traductions).
+- [ ] Mesure sur un gros projet (temps d'indexation et mémoire par index), optimisations si nécessaire.
+- [ ] **Acceptation** : vérification sur au moins un vrai projet (local et Docker), sans erreur dans la sortie « Symfony ».
+
+### Jalon 7 : références inverses et CodeLens
+- [ ] Index des usages dans le PHP, le Twig et le YAML du projet : templates, routes, clés de traduction, services.
+- [ ] « Find All References » (Shift+F12) depuis un template, un nom de route (attribut `#[Route]`), une clé de catalogue, un ID de service.
+- [ ] CodeLens : chemin et méthodes de la route au-dessus des actions de contrôleur ; nombre d'usages au-dessus d'un template.
+- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+
+### Jalon 8 : corrections rapides et diagnostics
+- [ ] Code action « Créer le template » sur le diagnostic de template inconnu.
+- [ ] Code action « Ajouter la clé » dans le catalogue de la locale par défaut (YAML ou XLIFF).
+- [ ] Paramètres de route : complétion dans `path('x', {…})` / `generateUrl('x', [...])`, diagnostic si un paramètre requis manque.
+- [ ] Diagnostic service ou paramètre inconnu en YAML (seulement si le XML du conteneur est présent).
+- [ ] Doctrine : diagnostic de champ inconnu dans `findBy` et le DQL du QueryBuilder.
+- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+
+### Jalon 9 : Twig avancé
+- [ ] Complétion des noms de blocs du template parent dans `{% block %}`.
+- [ ] Complétion des variables passées par `render()` / `#[Template]` au template.
+- [ ] Filtres, fonctions et tests Twig du projet et des bundles (extensions taguées `twig.extension`) : complétion et définition.
+- [ ] Composants Symfony UX : `<twig:Composant>` et `component('…')`.
+- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+
+### Jalon 10 : autres contextes Symfony
+- [ ] `%env(…)%` : complétion à partir de `.env`, `.env.local` et `.env.<env>`.
+- [ ] Rôles : `is_granted('ROLE_…')`, `#[IsGranted]`, à partir de `security.yaml` (`role_hierarchy`, `access_control`).
+- [ ] Assets : `asset('…')` (public/ ou AssetMapper), `stimulus_controller('…')` (assets/controllers/).
+- [ ] Événements : `#[AsEventListener(event: …)]`, `getSubscribedEvents()`.
+- [ ] Doctrine : DQL dans `createQuery('SELECT … FROM …')` ; formulaires : noms de champs de `->add('…')` d'après `data_class`.
+- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+
+### Jalon 11 : publication
+- [ ] README avec captures, CHANGELOG, icône, champ `repository` et licence.
+- [ ] CI GitHub Actions : `npm run typecheck` et `npm test` sous Linux et Windows.
+- [ ] (plus tard) Publication sur le Marketplace et l'Open VSX ; extension Zed réutilisant `packages/server`.
+
 ## Décisions techniques
 
 - Grammaires tree-sitter : les `.wasm` sont versionnés dans `packages/server/grammars/` (versions dans `VERSIONS.json`, régénération : `npm run grammars`). PHP et YAML sont extraits des paquets npm ; Twig (`gbprod/tree-sitter-twig`) est recompilé avec `tree-sitter-cli`, car les `.wasm` publiés utilisent un format `dylink` refusé par `web-tree-sitter` 0.27. `web-tree-sitter` est figé en version exacte.
