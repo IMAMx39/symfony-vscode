@@ -35,6 +35,10 @@ import { routeDefinition } from './features/routeDefinition';
 import { routeDiagnostics } from './features/routeDiagnostics';
 import { routeHover } from './features/routeHover';
 import type { RouteContext } from './features/routeReferences';
+import { SERVICE_TRIGGER_CHARACTERS, serviceCompletion } from './features/serviceCompletion';
+import { serviceDefinition } from './features/serviceDefinition';
+import { serviceHover } from './features/serviceHover';
+import type { ServiceContext } from './features/serviceReferences';
 import { TEMPLATE_TRIGGER_CHARACTERS, templateCompletion } from './features/templateCompletion';
 import { templateDefinition } from './features/templateDefinition';
 import { templateDiagnostics } from './features/templateDiagnostics';
@@ -86,7 +90,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
-      completionProvider: { triggerCharacters: TEMPLATE_TRIGGER_CHARACTERS },
+      completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS])] },
       definitionProvider: true,
       hoverProvider: true,
       executeCommandProvider: { commands: [REFRESH_COMMAND] },
@@ -176,6 +180,7 @@ async function detectProjects(): Promise<void> {
       `Symfony project detected: ${root} (symfony/framework-bundle ${project.frameworkBundleConstraint}, executor: ${projectState.settings.executor})`,
     );
     void rebuildTemplates(projectState);
+    void indexServices(projectState, 'all');
     void indexRoutes(projectState, { console: 'startup' });
   }
 }
@@ -190,6 +195,21 @@ async function rebuildTemplates(project: ProjectState): Promise<void> {
     scheduleValidateAll();
   } catch (err) {
     connection.console.error(`Template indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
+}
+
+/** Services et paramètres : XML du conteneur (s'il existe) + analyse statique de la config. */
+async function indexServices(project: ProjectState, what: 'all' | 'static' | 'container'): Promise<void> {
+  try {
+    const stats = await project.rebuildServices(what);
+    if (!stats) return;
+    if (stats.containerError) connection.console.warn(`Container XML ignored: ${stats.containerError}`);
+    const source = stats.containerXml ? `container XML + config` : 'config only, no container XML: run cache:warmup';
+    connection.console.info(
+      `Services indexed: ${stats.services} services, ${stats.parameters} parameters (${source}) in ${stats.durationMs} ms — ${project.root}`,
+    );
+  } catch (err) {
+    connection.console.error(`Service indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
 }
 
@@ -255,6 +275,18 @@ function routeContextFor(doc: ParsedDocument): RouteContext | undefined {
   };
 }
 
+function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers) return undefined;
+  const locator = project.locator;
+  return {
+    parsers: state.parsers,
+    services: project.services,
+    projectRoot: project.root,
+    locateClass: async (c) => locator?.locateClass(c),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Commande « Symfony: Refresh index »
 
@@ -272,9 +304,12 @@ connection.onExecuteCommand(async ({ command }) => {
       }
     }
     await rebuildTemplates(project);
+    await indexServices(project, 'all');
     await indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' });
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
-    summaries.push(`${project.routes.size} routes (${source}), ${project.templates.size} templates${warmup}`);
+    summaries.push(
+      `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services${warmup}`,
+    );
   }
   const message = summaries.length
     ? `Index Symfony rafraîchi : ${summaries.join(' ; ')}.${state.consoleAllowed ? '' : ' Dossier non approuvé : bin/console non exécuté.'}`
@@ -323,6 +358,9 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     if (templates === 'rebuild') debounce(`templates:${project.root}`, 300, () => void rebuildTemplates(project));
     else indexChanged ||= templates;
 
+    const services = project.serviceImpact(file, kind);
+    if (services) debounce(`services:${services}:${project.root}`, 500, () => void indexServices(project, services));
+
     const routes = project.routeImpact(file);
     if (routes === 'rebuild') {
       debounce(`routes:${project.root}`, 300, () => void indexRoutes(project, { console: 'never' }));
@@ -357,9 +395,24 @@ function withRoutes<T>(fn: (ctx: RouteContext, doc: ParsedDocument, position: Po
   };
 }
 
-const completionProviders: Array<Provider<CompletionItem[]>> = [withTemplates(templateCompletion), withRoutes(routeCompletion)];
-const definitionProviders: Array<Provider<LocationLink[]>> = [withTemplates(templateDefinition), withRoutes(routeDefinition)];
-const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover)];
+function withServices<T>(fn: (ctx: ServiceContext, doc: ParsedDocument, position: Position) => T | null | Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = serviceContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
+const completionProviders: Array<Provider<CompletionItem[]>> = [
+  withTemplates(templateCompletion),
+  withRoutes(routeCompletion),
+  withServices(serviceCompletion),
+];
+const definitionProviders: Array<Provider<LocationLink[]>> = [
+  withTemplates(templateDefinition),
+  withRoutes(routeDefinition),
+  withServices(serviceDefinition),
+];
+const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover)];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {
   const document = documents.get(uri);

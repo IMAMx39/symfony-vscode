@@ -1,5 +1,8 @@
 import path from 'node:path';
 import { RouteIndex, type RouteInfo } from '../index/routeIndex';
+import { type ServiceData, ServiceIndex } from '../index/serviceIndex';
+import { findContainerXml, readContainerXml } from '../sources/services/containerXml';
+import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
 import type { Parsers } from '../parsing/parsers';
 import { readComposerInfo } from '../sources/composer';
@@ -23,8 +26,21 @@ export const WATCHED_GLOBS = [
   '**/*.twig',
   '**/src/**/*.php',
   '**/config/routes/**',
+  '**/config/packages/**',
+  '**/config/services*.yaml',
+  '**/var/cache/dev/*.xml',
   ...[...new Set([...TEMPLATE_CONFIG_FILES, ...ROUTE_CONFIG_FILES])].map((f) => `**/${f}`),
 ];
+
+export interface ServiceBuildStats {
+  services: number;
+  parameters: number;
+  /** XML du conteneur lu (undefined : absent, analyse statique seule). */
+  containerXml: string | undefined;
+  /** Le XML existe mais n'a pas pu être lu. */
+  containerError?: string;
+  durationMs: number;
+}
 
 export interface TemplateBuildStats {
   templates: number;
@@ -46,10 +62,15 @@ export class ProjectState {
   vendorAvailable = false;
   routes = RouteIndex.empty();
   routesReady = false;
+  services = ServiceIndex.empty();
+  servicesReady = false;
   locator: ControllerLocator | undefined;
 
   private templateGeneration = 0;
   private routeGeneration = 0;
+  private serviceGeneration = 0;
+  private staticServices: ServiceData | undefined;
+  private container: { data: ServiceData; file: string } | undefined;
   private staticRoutes: StaticRoutes | undefined;
   private consoleRoutes: { routes: RouteInfo[]; ranAt: number } | undefined;
   /** Fichiers re-parsés après le dernier passage de la console : leur version statique fait foi. */
@@ -158,6 +179,56 @@ export class ProjectState {
     if (this.consoleRoutes) this.changedSinceConsole.add(file);
     this.remergeRoutes();
     return true;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Services et paramètres
+
+  /**
+   * Relit la config des services et, selon `what`, le XML du conteneur. Si le XML est illisible,
+   * l'index garde l'analyse statique et l'ancien XML éventuel ; l'erreur est dans les stats.
+   */
+  async rebuildServices(what: 'all' | 'static' | 'container' = 'all'): Promise<ServiceBuildStats | undefined> {
+    const generation = ++this.serviceGeneration;
+    const started = Date.now();
+    let containerError: string | undefined;
+    const [staticData, container] = await Promise.all([
+      what === 'container' && this.staticServices ? this.staticServices : loadStaticServices(this.root),
+      what === 'static'
+        ? this.container
+        : this.readContainer().catch((err: unknown) => {
+            containerError = err instanceof Error ? err.message : String(err);
+            return this.container;
+          }),
+    ]);
+    if (generation !== this.serviceGeneration) return undefined;
+    this.staticServices = staticData;
+    this.container = container;
+    this.services = ServiceIndex.merge({ staticData, ...(container ? { container: container.data } : {}) });
+    this.servicesReady = true;
+    return {
+      services: this.services.serviceCount,
+      parameters: this.services.parameterCount,
+      containerXml: container?.file,
+      ...(containerError ? { containerError } : {}),
+      durationMs: Date.now() - started,
+    };
+  }
+
+  private async readContainer(): Promise<{ data: ServiceData; file: string } | undefined> {
+    const file = await findContainerXml(this.root, this.settings);
+    return file ? { data: await readContainerXml(file), file } : undefined;
+  }
+
+  /** Effet d'un changement de fichier sur les services. */
+  serviceImpact(file: string, change: FileChange): 'static' | 'container' | false {
+    const rel = this.rel(file);
+    if (/^var\/cache\/dev\/[^/]*DebugContainer\.xml$/.test(rel)) return 'container';
+    if (this.settings.containerXmlPath && path.resolve(this.root, this.settings.containerXmlPath) === file) return 'container';
+    if (/^config\/(services[^/]*\.yaml|packages\/.*\.yaml)$/.test(rel)) return 'static';
+    // Prototype `App\: { resource: ../src/ }` : un fichier PHP ajouté ou supprimé change la liste.
+    if (rel.startsWith('src/') && file.endsWith('.php') && change !== 'changed') return 'static';
+    return false;
   }
 
   // -------------------------------------------------------------------------------------------

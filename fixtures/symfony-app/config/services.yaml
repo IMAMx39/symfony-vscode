@@ -1,5 +1,6 @@
 parameters:
     app.default_locale: fr
+    app.contact_email: 'contact@example.com'
 
 services:
     _defaults:
@@ -12,3 +13,12 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
+
+    app.mailer:
+        alias: App\Service\Mailer
+        public: true
+
+    App\Service\Greeter:
+        arguments:
+            $mailer: '@app.mailer'
+            $locale: '%app.default_locale%'

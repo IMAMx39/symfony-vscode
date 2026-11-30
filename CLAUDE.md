@@ -80,14 +80,14 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
   - [x] Twig : `path()`, `url()`
 - [x] Hover : chemin, méthodes HTTP, paramètres requis.
 - [x] Diagnostic : route inconnue.
-- [ ] **Acceptation** : tests unitaires sur la fixture pour chaque contexte (fait) et vérification manuelle dans l'Extension Host (à faire).
+- [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 3 : services et paramètres
-- [ ] Lecture du XML du conteneur.
-- [ ] Complétion des IDs de services et des `%paramètres%` dans le YAML (`config/services.yaml`, `config/packages/*.yaml`).
-- [ ] Définition : ID de service vers la classe PHP.
-- [ ] Complétion de `#[Autowire(service: '…')]` et `#[Autowire('%…%')]`.
-- [ ] **Acceptation** : idem.
+- [x] Lecture du XML du conteneur.
+- [x] Complétion des IDs de services et des `%paramètres%` dans le YAML (`config/services.yaml`, `config/packages/*.yaml`).
+- [x] Définition : ID de service vers la classe PHP.
+- [x] Complétion de `#[Autowire(service: '…')]` et `#[Autowire('%…%')]`.
+- [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 4 : traductions
 - [ ] Index des clés par domaine (XLIFF et YAML).
@@ -108,6 +108,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Features : fonctions pures dans `features/`, composées dans `server.ts` (une connexion LSP n'accepte qu'un gestionnaire par requête, ex. `onCompletion`).
 - `bin/console` (exécute le code PHP du projet) : lancé automatiquement au démarrage seulement si le dossier est approuvé (Workspace Trust, transmis par `initializationOptions.workspaceTrusted`) et si `symfony.runConsoleOnStartup` est vrai. Sinon : analyse statique seule.
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
+- Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
 - Fixture : tous les composants `symfony/*` sont fixés en `7.4.*` (sans Flex, Composer installait des composants 8.x en dépendances transitives).
 
 ## Règles de code

@@ -18,20 +18,29 @@ export interface StringReference {
   context: Record<string, string>;
 }
 
-/** Nœuds autorisés dans une chaîne pour qu'elle reste statique. */
+/** Nœuds autorisés dans une chaîne interpolable pour qu'elle reste statique. */
 const STATIC_STRING_CHILDREN = new Set(['string_content', 'escape_sequence', '"', "'"]);
 
+/** Chaînes entre guillemets (PHP, Twig, YAML) ; les autres (scalaire YAML nu) n'en ont pas. */
+const QUOTED = new Set(['string', 'encapsed_string', 'interpolated_string', 'single_quote_scalar', 'double_quote_scalar']);
+
 function isDynamic(node: Node): boolean {
-  if (node.type === 'string') return false; // chaîne simple : jamais interpolée
+  // Seules les chaînes PHP "…" et Twig "…" sont interpolables.
+  if (node.type !== 'encapsed_string' && node.type !== 'interpolated_string') return false;
   return node.children.some((c) => c !== null && !STATIC_STRING_CHILDREN.has(c.type));
 }
 
 function contentRange(node: Node): Range {
   // Les guillemets font un caractère : le contenu va de start+1 à end-1.
+  const q = QUOTED.has(node.type) ? 1 : 0;
   return {
-    start: { line: node.startPosition.row, character: node.startPosition.column + 1 },
-    end: { line: node.endPosition.row, character: Math.max(node.endPosition.column - 1, 0) },
+    start: { line: node.startPosition.row, character: node.startPosition.column + q },
+    end: { line: node.endPosition.row, character: Math.max(node.endPosition.column - q, 0) },
   };
+}
+
+function contentText(node: Node): string {
+  return QUOTED.has(node.type) ? node.text.slice(1, -1) : node.text;
 }
 
 /**
@@ -62,7 +71,7 @@ export function findStringReferences(
   }
   return [...found.values()]
     .sort((a, b) => a.node.startIndex - b.node.startIndex)
-    .map(({ node, context }) => ({ name: node.text.slice(1, -1), range: contentRange(node), dynamic: isDynamic(node), context }));
+    .map(({ node, context }) => ({ name: contentText(node), range: contentRange(node), dynamic: isDynamic(node), context }));
 }
 
 export function rangeContains(range: Range, pos: Position): boolean {

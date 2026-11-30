@@ -8,7 +8,7 @@
 // Usage : npm run fixture:setup
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,4 +36,17 @@ mkdirSync(dataDir, { recursive: true });
 const routes = JSON.parse(run('php', ['bin/console', 'debug:router', '--format=json'], true));
 writeFileSync(path.join(dataDir, 'debug-router.json'), JSON.stringify(routes, null, 4) + '\n');
 console.log(`Données figées : ${Object.keys(routes).length} routes → ${path.relative(repo, dataDir)}/debug-router.json`);
+
+// XML du conteneur : la racine du projet (chemin de cette machine) est remplacée par /app,
+// comme dans un conteneur Docker. Aucun chemin local ne se retrouve dans le dépôt.
+const cacheDir = path.join(fixture, 'var/cache/dev');
+const xmlName = readdirSync(cacheDir).find((f) => f.endsWith('DebugContainer.xml'));
+if (!xmlName) throw new Error(`XML du conteneur introuvable dans ${cacheDir}`);
+const escaped = fixture.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const xml = readFileSync(path.join(cacheDir, xmlName), 'utf8').replace(
+  new RegExp(`${escaped}([^<"]*)`, 'gi'),
+  (_m, rest) => `/app${rest.replaceAll('\\', '/')}`,
+);
+writeFileSync(path.join(dataDir, 'container.xml'), xml);
+console.log(`Données figées : ${xmlName} → ${path.relative(repo, dataDir)}/container.xml`);
 console.log('Fixture prête :', fixture);

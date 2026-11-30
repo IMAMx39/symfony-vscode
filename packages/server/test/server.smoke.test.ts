@@ -295,7 +295,7 @@ describe('serveur LSP : routes', () => {
     await initialize(session, fixtureRoot, { workspaceTrusted: true });
     await session.waitForLog(/Routes from debug:router/);
     const message = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.refreshIndex', arguments: [] });
-    expect(message).toBe('Index Symfony rafraîchi : 12 routes (debug:router), 10 templates.');
+    expect(message).toMatch(/^Index Symfony rafraîchi : 12 routes \(debug:router\), 10 templates, \d+ services\.$/);
   });
 
   it('un contrôleur modifié (didChangeWatchedFiles) met à jour les routes', async () => {
@@ -334,6 +334,48 @@ describe('serveur LSP : routes', () => {
     } finally {
       rmSync(project, { recursive: true, force: true });
     }
+  });
+});
+
+describe('serveur LSP : services et paramètres', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('YAML : complétion « @ » et « % », survol et définition', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Services indexed: \d+ services/);
+    await session.waitForLog(/Routes indexed/); // le localisateur de classes est prêt
+
+    const file = path.join(fixtureRoot, 'config/packages/smoke.yaml');
+    const text = "services:\n    x:\n        arguments: ['@app.mailer', '%app.default_locale%']\n";
+    const uri = await open(session, file, 'yaml', text);
+
+    expect(await completionLabels(session, uri, 2, 22)).toContain('app.mailer');
+    expect(await completionLabels(session, uri, 2, 37)).toContain('app.default_locale');
+
+    const hover = await session.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 2, character: 40 } });
+    expect((hover?.contents as MarkupContent).value).toContain('`fr`');
+
+    const def = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri },
+      position: { line: 2, character: 22 },
+    })) as LocationLink[];
+    expect(def[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'src/Service/Mailer.php')));
   });
 });
 
