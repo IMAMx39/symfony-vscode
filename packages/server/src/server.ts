@@ -4,13 +4,20 @@
 //
 // Règle : le serveur ne bloque jamais. L'indexation tourne en tâche de fond et les requêtes
 // répondent avec l'état courant des index.
+//
+// initializationOptions (facultatives) :
+//   { workspaceTrusted: boolean }  — autorise l'exécution de bin/console (code PHP du projet).
+//                                    Absent = non approuvé. Notification `symfony/workspaceTrusted`
+//                                    quand l'utilisateur approuve le dossier en cours de session.
 
 import {
   type CompletionItem,
   type Definition,
+  type Diagnostic,
   DidChangeConfigurationNotification,
   DidChangeWatchedFilesNotification,
   FileChangeType,
+  type Hover,
   type InitializeParams,
   type InitializeResult,
   type LocationLink,
@@ -22,6 +29,12 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import { runConsole } from './console/executor';
+import { routeCompletion } from './features/routeCompletion';
+import { routeDefinition } from './features/routeDefinition';
+import { routeDiagnostics } from './features/routeDiagnostics';
+import { routeHover } from './features/routeHover';
+import type { RouteContext } from './features/routeReferences';
 import { TEMPLATE_TRIGGER_CHARACTERS, templateCompletion } from './features/templateCompletion';
 import { templateDefinition } from './features/templateDefinition';
 import { templateDiagnostics } from './features/templateDiagnostics';
@@ -33,6 +46,9 @@ import { type FileChange, ProjectState, WATCHED_GLOBS } from './project/projectS
 import { DEFAULT_SETTINGS, type SymfonySettings, normalizeSettings } from './project/settings';
 import { pathToUri, uriToPath } from './project/uri';
 
+export const REFRESH_COMMAND = 'symfony.refreshIndex';
+const TRUST_NOTIFICATION = 'symfony/workspaceTrusted';
+
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 
@@ -42,11 +58,18 @@ const state = {
   supportsConfigurationRegistration: false,
   supportsWatchedFilesRegistration: false,
   supportsDefinitionLinks: false,
+  /** Le client a approuvé le dossier : bin/console peut être exécuté. */
+  consoleAllowed: false,
   projects: new Map<string, ProjectState>(),
   parsers: undefined as Parsers | undefined,
 };
 
 const trees = new DocumentTrees(() => state.parsers);
+let parsersReady: Promise<Parsers> | undefined;
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Cycle de vie
@@ -57,12 +80,16 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   state.supportsConfigurationRegistration = caps.workspace?.didChangeConfiguration?.dynamicRegistration === true;
   state.supportsWatchedFilesRegistration = caps.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
   state.supportsDefinitionLinks = caps.textDocument?.definition?.linkSupport === true;
+  const options = params.initializationOptions as { workspaceTrusted?: unknown } | undefined;
+  state.consoleAllowed = options?.workspaceTrusted === true;
   state.folders = params.workspaceFolders ?? (params.rootUri ? [{ uri: params.rootUri, name: 'root' }] : []);
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       completionProvider: { triggerCharacters: TEMPLATE_TRIGGER_CHARACTERS },
       definitionProvider: true,
+      hoverProvider: true,
+      executeCommandProvider: { commands: [REFRESH_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
   };
@@ -82,22 +109,32 @@ connection.onInitialized(() => {
     connection.console.warn('Client does not support file watching: the index will not follow file changes.');
   }
   // Ne pas attendre : le serveur répond immédiatement avec l'état courant.
-  void bootstrap();
+  parsersReady = loadParsers();
+  parsersReady.catch(() => undefined); // déjà logué ; les consommateurs gèrent l'échec
+  void detectProjects().catch((err: unknown) => connection.console.error(errorMessage(err)));
 });
 
-async function bootstrap(): Promise<void> {
-  const results = await Promise.allSettled([detectProjects(), loadParsers()]);
-  for (const r of results) {
-    if (r.status === 'rejected') connection.console.error(r.reason instanceof Error ? r.reason.message : String(r.reason));
-  }
-}
-
-async function loadParsers(): Promise<void> {
+async function loadParsers(): Promise<Parsers> {
   const started = Date.now();
-  state.parsers = await Parsers.load(bundledAssets(__dirname));
+  try {
+    state.parsers = await Parsers.load(bundledAssets(__dirname));
+  } catch (err) {
+    connection.console.error(errorMessage(err));
+    throw err;
+  }
   connection.console.info(`tree-sitter ready (${state.parsers.languages().join(', ')}) in ${Date.now() - started} ms`);
   scheduleValidateAll();
+  return state.parsers;
 }
+
+connection.onNotification(TRUST_NOTIFICATION, () => {
+  if (state.consoleAllowed) return;
+  state.consoleAllowed = true;
+  connection.console.info('Workspace trusted: running bin/console.');
+  for (const project of state.projects.values()) {
+    if (project.settings.runConsoleOnStartup && project.routesReady) void runConsoleRoutes(project);
+  }
+});
 
 // ---------------------------------------------------------------------------------------------
 // Projets et réglages
@@ -139,6 +176,7 @@ async function detectProjects(): Promise<void> {
       `Symfony project detected: ${root} (symfony/framework-bundle ${project.frameworkBundleConstraint}, executor: ${projectState.settings.executor})`,
     );
     void rebuildTemplates(projectState);
+    void indexRoutes(projectState, { console: 'startup' });
   }
 }
 
@@ -151,7 +189,41 @@ async function rebuildTemplates(project: ProjectState): Promise<void> {
     );
     scheduleValidateAll();
   } catch (err) {
-    connection.console.error(`Template indexing failed for ${project.root}: ${String(err)}`);
+    connection.console.error(`Template indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
+}
+
+/** Index statique des routes, puis debug:router si autorisé. */
+async function indexRoutes(project: ProjectState, options: { console: 'startup' | 'always' | 'never' }): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildStaticRoutes(parsers);
+    if (!stats) return;
+    const completeness = stats.complete ? 'complete' : `incomplete, ${stats.unresolved.length} unresolved resource(s)`;
+    connection.console.info(`Routes indexed: ${stats.routes} routes (static, ${completeness}) in ${stats.durationMs} ms — ${project.root}`);
+    scheduleValidateAll();
+  } catch (err) {
+    connection.console.error(`Static route indexing failed for ${project.root}: ${errorMessage(err)}`);
+    return;
+  }
+  if (options.console === 'never') return;
+  if (options.console === 'startup' && !project.settings.runConsoleOnStartup) return;
+  if (!state.consoleAllowed) {
+    connection.console.info('Workspace not trusted: bin/console is not run (static routes only).');
+    return;
+  }
+  await runConsoleRoutes(project);
+}
+
+async function runConsoleRoutes(project: ProjectState): Promise<boolean> {
+  try {
+    const stats = await project.refreshConsoleRoutes();
+    connection.console.info(`Routes from debug:router: ${stats.routes} routes in ${stats.durationMs} ms — ${project.root}`);
+    scheduleValidateAll();
+    return true;
+  } catch (err) {
+    connection.console.warn(`debug:router failed, using static routes only: ${errorMessage(err)}`);
+    return false;
   }
 }
 
@@ -168,27 +240,62 @@ function projectFor(file: string | undefined): ProjectState | undefined {
 function templateContextFor(doc: ParsedDocument): TemplateContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers) return undefined;
+  return { parsers: state.parsers, index: project.templates, projectRoot: project.root, vendorAvailable: project.vendorAvailable };
+}
+
+function routeContextFor(doc: ParsedDocument): RouteContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers) return undefined;
+  const locator = project.locator;
   return {
     parsers: state.parsers,
-    index: project.templates,
+    routes: project.routes,
     projectRoot: project.root,
-    vendorAvailable: project.vendorAvailable,
+    locateController: async (c) => locator?.locate(c),
   };
 }
 
 // ---------------------------------------------------------------------------------------------
+// Commande « Symfony: Refresh index »
+
+connection.onExecuteCommand(async ({ command }) => {
+  if (command !== REFRESH_COMMAND) return null;
+  const summaries: string[] = [];
+  for (const project of state.projects.values()) {
+    let warmup = '';
+    if (state.consoleAllowed) {
+      try {
+        await runConsole(project.settings, project.root, ['cache:warmup', '--no-interaction'], { timeoutMs: 300_000 });
+      } catch (err) {
+        warmup = ` (cache:warmup a échoué : ${errorMessage(err).split('\n')[0]})`;
+        connection.console.warn(`cache:warmup failed for ${project.root}: ${errorMessage(err)}`);
+      }
+    }
+    await rebuildTemplates(project);
+    await indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' });
+    const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
+    summaries.push(`${project.routes.size} routes (${source}), ${project.templates.size} templates${warmup}`);
+  }
+  const message = summaries.length
+    ? `Index Symfony rafraîchi : ${summaries.join(' ; ')}.${state.consoleAllowed ? '' : ' Dossier non approuvé : bin/console non exécuté.'}`
+    : 'Aucun projet Symfony détecté.';
+  void connection.window.showInformationMessage(message);
+  return message;
+});
+
+// ---------------------------------------------------------------------------------------------
 // Surveillance des fichiers
 
-const pendingRebuilds = new Map<ProjectState, ReturnType<typeof setTimeout>>();
+const pending = new Map<string, ReturnType<typeof setTimeout>>();
 
-function scheduleRebuild(project: ProjectState): void {
-  clearTimeout(pendingRebuilds.get(project));
-  pendingRebuilds.set(
-    project,
+function debounce(key: string, delayMs: number, fn: () => void): void {
+  clearTimeout(pending.get(key));
+  pending.set(
+    key,
     setTimeout(() => {
-      pendingRebuilds.delete(project);
-      void rebuildTemplates(project);
-    }, 300),
+      pending.delete(key);
+      fn();
+    }, delayMs),
   );
 }
 
@@ -200,6 +307,7 @@ const FILE_CHANGE: Record<FileChangeType, FileChange> = {
 
 connection.onDidChangeWatchedFiles(({ changes }) => {
   let indexChanged = false;
+  const routeUpdates: Array<Promise<boolean>> = [];
   for (const change of changes) {
     let file: string;
     try {
@@ -209,84 +317,100 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     }
     const project = projectFor(file);
     if (!project) continue;
-    const result = project.applyFileChange(file, FILE_CHANGE[change.type]);
-    if (result === 'rebuild') scheduleRebuild(project);
-    else indexChanged ||= result;
+    const kind = FILE_CHANGE[change.type];
+
+    const templates = project.applyFileChange(file, kind);
+    if (templates === 'rebuild') debounce(`templates:${project.root}`, 300, () => void rebuildTemplates(project));
+    else indexChanged ||= templates;
+
+    const routes = project.routeImpact(file);
+    if (routes === 'rebuild') {
+      debounce(`routes:${project.root}`, 300, () => void indexRoutes(project, { console: 'never' }));
+    } else if (routes === 'file' && state.parsers) {
+      routeUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
+    }
   }
   if (indexChanged) scheduleValidateAll();
+  if (routeUpdates.length) {
+    void Promise.all(routeUpdates).then((changed) => {
+      if (changed.some(Boolean)) scheduleValidateAll();
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------------------------
 // Fonctionnalités (chaque feature est une fonction pure de features/, composée ici)
 
-type CompletionProvider = (doc: ParsedDocument, position: Position) => CompletionItem[] | null;
-type DefinitionProvider = (doc: ParsedDocument, position: Position) => LocationLink[] | null;
+type Provider<T> = (doc: ParsedDocument, position: Position) => T | null | Promise<T | null>;
 
-function withTemplates<T>(fn: (ctx: TemplateContext, doc: ParsedDocument, position: Position) => T | null) {
-  return (doc: ParsedDocument, position: Position): T | null => {
+function withTemplates<T>(fn: (ctx: TemplateContext, doc: ParsedDocument, position: Position) => T | null): Provider<T> {
+  return (doc, position) => {
     const ctx = templateContextFor(doc);
     return ctx ? fn(ctx, doc, position) : null;
   };
 }
 
-const completionProviders: CompletionProvider[] = [withTemplates(templateCompletion)];
-const definitionProviders: DefinitionProvider[] = [withTemplates(templateDefinition)];
+function withRoutes<T>(fn: (ctx: RouteContext, doc: ParsedDocument, position: Position) => T | null | Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = routeContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
+const completionProviders: Array<Provider<CompletionItem[]>> = [withTemplates(templateCompletion), withRoutes(routeCompletion)];
+const definitionProviders: Array<Provider<LocationLink[]>> = [withTemplates(templateDefinition), withRoutes(routeDefinition)];
+const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover)];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {
   const document = documents.get(uri);
   return document ? trees.get(document) : undefined;
 }
 
-connection.onCompletion(({ textDocument, position }) => {
-  const doc = parsedDocument(textDocument.uri);
+/** Premier fournisseur qui répond (les contextes sont exclusifs : une chaîne est un template OU une route). */
+async function firstResult<T>(providers: Array<Provider<T>>, uri: string, position: Position): Promise<T | null> {
+  const doc = parsedDocument(uri);
   if (!doc) return null;
-  for (const provide of completionProviders) {
-    const items = provide(doc, position);
-    if (items) return items;
+  for (const provide of providers) {
+    const result = await provide(doc, position);
+    if (result) return result;
   }
   return null;
-});
+}
 
-connection.onDefinition(({ textDocument, position }): Definition | LocationLink[] | null => {
-  const doc = parsedDocument(textDocument.uri);
-  if (!doc) return null;
-  for (const provide of definitionProviders) {
-    const links = provide(doc, position);
-    if (!links) continue;
-    return state.supportsDefinitionLinks ? links : links.map((l) => ({ uri: l.targetUri, range: l.targetRange }));
-  }
-  return null;
+connection.onCompletion(({ textDocument, position }) => firstResult(completionProviders, textDocument.uri, position));
+connection.onHover(({ textDocument, position }) => firstResult(hoverProviders, textDocument.uri, position));
+connection.onDefinition(async ({ textDocument, position }): Promise<Definition | LocationLink[] | null> => {
+  const links = await firstResult(definitionProviders, textDocument.uri, position);
+  if (!links || state.supportsDefinitionLinks) return links;
+  return links.map((l) => ({ uri: l.targetUri, range: l.targetRange }));
 });
 
 // ---------------------------------------------------------------------------------------------
 // Diagnostics (calculés après une courte pause de frappe)
 
-const pendingValidations = new Map<string, ReturnType<typeof setTimeout>>();
-
 function validate(uri: string): void {
   const doc = parsedDocument(uri);
-  if (!doc) return;
+  if (!doc?.path) return;
   const project = projectFor(doc.path);
+  if (!project || project.isVendorFile(doc.path)) return;
   // Index pas encore construit : on ne publie rien plutôt que des faux positifs.
-  if (!project?.templatesReady || !doc.path || project.isVendorFile(doc.path)) return;
-  const ctx = templateContextFor(doc);
-  if (!ctx) return;
-  void connection.sendDiagnostics({ uri, version: doc.version, diagnostics: templateDiagnostics(ctx, doc) });
+  if (!project.templatesReady || !project.routesReady) return;
+  const diagnostics: Diagnostic[] = [];
+  const templateCtx = templateContextFor(doc);
+  const routeCtx = routeContextFor(doc);
+  if (templateCtx) diagnostics.push(...templateDiagnostics(templateCtx, doc));
+  if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc));
+  void connection.sendDiagnostics({ uri, version: doc.version, diagnostics });
 }
 
 function scheduleValidate(uri: string, delayMs = 200): void {
-  clearTimeout(pendingValidations.get(uri));
-  pendingValidations.set(
-    uri,
-    setTimeout(() => {
-      pendingValidations.delete(uri);
-      try {
-        validate(uri);
-      } catch (err) {
-        connection.console.error(`Validation failed for ${uri}: ${String(err)}`);
-      }
-    }, delayMs),
-  );
+  debounce(`validate:${uri}`, delayMs, () => {
+    try {
+      validate(uri);
+    } catch (err) {
+      connection.console.error(`Validation failed for ${uri}: ${errorMessage(err)}`);
+    }
+  });
 }
 
 function scheduleValidateAll(): void {
@@ -296,8 +420,8 @@ function scheduleValidateAll(): void {
 documents.onDidOpen(({ document }) => scheduleValidate(document.uri, 0));
 documents.onDidChangeContent(({ document }) => scheduleValidate(document.uri));
 documents.onDidClose(({ document }) => {
-  clearTimeout(pendingValidations.get(document.uri));
-  pendingValidations.delete(document.uri);
+  clearTimeout(pending.get(`validate:${document.uri}`));
+  pending.delete(`validate:${document.uri}`);
   trees.delete(document.uri);
   void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 });

@@ -3,8 +3,15 @@
     <head>
         <meta charset="UTF-8">
         <title>{% block title %}Fixture Symfony{% endblock %}</title>
+        <link rel="alternate" type="application/rss+xml" href="{{ url('feed_rss') }}">
     </head>
     <body>
+        <nav>
+            <a href="{{ path('app_home') }}">Accueil</a>
+            <a href="{{ path('blog_index') }}">Blog</a>
+            <a href="{{ path('blog_page', {page: 2}) }}">Blog, page 2</a>
+            <a href="{{ path('app_contact') }}">Contact</a>
+        </nav>
         {% block body %}{% endblock %}
     </body>
 </html>

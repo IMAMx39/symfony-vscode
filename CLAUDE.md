@@ -74,13 +74,13 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 2 : routes
-- [ ] Index des routes (debug:router JSON, sinon parsing des attributs `#[Route]` et du YAML).
-- [ ] Complétion et définition (vers la méthode du contrôleur) dans :
-  - [ ] PHP : `redirectToRoute`, `generateUrl`, `UrlGeneratorInterface::generate`
-  - [ ] Twig : `path()`, `url()`
-- [ ] Hover : chemin, méthodes HTTP, paramètres requis.
-- [ ] Diagnostic : route inconnue.
-- [ ] **Acceptation** : idem jalon 1.
+- [x] Index des routes (debug:router JSON, sinon parsing des attributs `#[Route]` et du YAML).
+- [x] Complétion et définition (vers la méthode du contrôleur) dans :
+  - [x] PHP : `redirectToRoute`, `generateUrl`, `UrlGeneratorInterface::generate`
+  - [x] Twig : `path()`, `url()`
+- [x] Hover : chemin, méthodes HTTP, paramètres requis.
+- [x] Diagnostic : route inconnue.
+- [ ] **Acceptation** : tests unitaires sur la fixture pour chaque contexte (fait) et vérification manuelle dans l'Extension Host (à faire).
 
 ### Jalon 3 : services et paramètres
 - [ ] Lecture du XML du conteneur.
@@ -106,6 +106,9 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Définition vers un contrôleur : résolution `Class::method` → fichier via le mapping PSR-4 de `composer.json`.
 - Fichiers de configuration (`twig.yaml`…) : lus avec la bibliothèque `yaml` ; tree-sitter sert aux documents ouverts, quand on a besoin des positions.
 - Features : fonctions pures dans `features/`, composées dans `server.ts` (une connexion LSP n'accepte qu'un gestionnaire par requête, ex. `onCompletion`).
+- `bin/console` (exécute le code PHP du projet) : lancé automatiquement au démarrage seulement si le dossier est approuvé (Workspace Trust, transmis par `initializationOptions.workspaceTrusted`) et si `symfony.runConsoleOnStartup` est vrai. Sinon : analyse statique seule.
+- Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
+- Fixture : tous les composants `symfony/*` sont fixés en `7.4.*` (sans Flex, Composer installait des composants 8.x en dépendances transitives).
 
 ## Règles de code
 

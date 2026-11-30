@@ -13,6 +13,8 @@ export interface SymfonySettings {
   phpPath: string;
   /** XML du conteneur compilé. Vide = auto-détection dans var/cache/dev/. */
   containerXmlPath: string;
+  /** Lancer bin/console (debug:router…) au démarrage, si le dossier est approuvé. */
+  runConsoleOnStartup: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   dockerWorkdir: '',
   phpPath: 'php',
   containerXmlPath: '',
+  runConsoleOnStartup: true,
 });
 
 function str(value: unknown, fallback: string, allowEmpty: boolean): string {
@@ -41,5 +44,6 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
     dockerWorkdir: str(r['dockerWorkdir'], d.dockerWorkdir, true),
     phpPath: str(r['phpPath'], d.phpPath, false),
     containerXmlPath: str(r['containerXmlPath'], d.containerXmlPath, true),
+    runConsoleOnStartup: typeof r['runConsoleOnStartup'] === 'boolean' ? r['runConsoleOnStartup'] : d.runConsoleOnStartup,
   };
 }

@@ -1,0 +1,10 @@
+legacy_page:
+    path: /legacy/{page}
+    controller: App\Controller\LegacyController::page
+    methods: [GET]
+    requirements:
+        page: '\d+'
+
+legacy_feeds:
+    resource: feeds.xml
+    prefix: /legacy

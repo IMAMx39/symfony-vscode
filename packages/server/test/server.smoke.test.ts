@@ -8,6 +8,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CompletionRequest,
   ConfigurationRequest,
+  ExecuteCommandRequest,
+  HoverRequest,
+  type MarkupContent,
   DefinitionRequest,
   type Diagnostic,
   DidChangeWatchedFilesNotification,
@@ -27,6 +30,13 @@ import {
 import { StreamMessageReader, StreamMessageWriter, createProtocolConnection } from 'vscode-languageserver-protocol/node';
 import { pathToUri } from '../src/project/uri';
 import { fixtureRoot, serverRoot } from './helpers';
+
+/** Faux bin/console (node) : debug:router renvoie les données figées, sans PHP. */
+const fakeConsoleSettings = {
+  executor: 'local',
+  phpPath: process.execPath,
+  consolePath: path.join(serverRoot, 'test/console/fake-console.cjs'),
+};
 
 const serverJs = path.join(serverRoot, 'dist/server.js');
 
@@ -52,7 +62,7 @@ function waitUntil<T>(probe: () => T | undefined, describe: () => string, timeou
   });
 }
 
-function startServer(): Session {
+function startServer(settings: Record<string, unknown> = { executor: 'local' }): Session {
   const child = spawn(process.execPath, [serverJs, '--stdio'], { stdio: ['pipe', 'pipe', 'pipe'] });
   const connection = createProtocolConnection(new StreamMessageReader(child.stdout!), new StreamMessageWriter(child.stdin!));
   const logs: string[] = [];
@@ -67,7 +77,7 @@ function startServer(): Session {
   connection.onNotification(PublishDiagnosticsNotification.type, (p) => {
     diagnostics.set(p.uri, p.diagnostics);
   });
-  connection.onRequest(ConfigurationRequest.type, (params) => params.items.map(() => ({ executor: 'local' })));
+  connection.onRequest(ConfigurationRequest.type, (params) => params.items.map(() => settings));
   connection.onRequest(RegistrationRequest.type, (p) => {
     registrations.push(...p.registrations.map((r) => r.method));
   });
@@ -92,7 +102,7 @@ function startServer(): Session {
   };
 }
 
-async function initialize(s: Session, folder: string): Promise<void> {
+async function initialize(s: Session, folder: string, initializationOptions?: unknown): Promise<void> {
   const uri = pathToUri(folder);
   const params: InitializeParams = {
     processId: process.pid,
@@ -107,6 +117,7 @@ async function initialize(s: Session, folder: string): Promise<void> {
       },
       textDocument: { definition: { linkSupport: true }, publishDiagnostics: {} },
     },
+    ...(initializationOptions !== undefined ? { initializationOptions } : {}),
   };
   await s.connection.sendRequest(InitializeRequest.type, params);
   await s.connection.sendNotification(InitializedNotification.type, {});
@@ -214,6 +225,115 @@ describe('serveur LSP (bundle)', () => {
     });
     const labels = await waitForLabels(session, uri, (l) => l.includes('nouveau.html.twig'));
     expect(labels).toEqual(['base.html.twig', 'nouveau.html.twig']);
+  });
+});
+
+describe('serveur LSP : routes', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  const twigFile = path.join(fixtureRoot, 'templates/smoke.html.twig');
+  const twigText = "{{ path('blog_show', {slug: 'x'}) }}\n{{ url('nope') }}\n";
+
+  it('dossier non approuvé : index statique seul, console jamais exécutée', async () => {
+    // Réglages pointant vers le faux bin/console : s'il était lancé, le log « debug:router » apparaîtrait.
+    session = startServer(fakeConsoleSettings);
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Routes indexed: 12 routes \(static, complete\)/);
+    await session.waitForLog(/Workspace not trusted/);
+
+    const uri = await open(session, twigFile, 'twig', twigText);
+    const diags = await session.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diags.map((d) => [d.range.start.line, d.code])).toEqual([[1, 'route-not-found']]);
+    expect(session.logs.some((l) => /debug:router:/.test(l))).toBe(false);
+  });
+
+  it('dossier approuvé : debug:router au démarrage ; survol et définition', async () => {
+    session = startServer(fakeConsoleSettings);
+    await initialize(session, fixtureRoot, { workspaceTrusted: true });
+    await session.waitForLog(/tree-sitter ready/);
+    await session.waitForLog(/Routes from debug:router: 12 routes/);
+
+    const uri = await open(session, twigFile, 'twig', twigText);
+    const hover = await session.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 0, character: 12 } });
+    expect((hover?.contents as MarkupContent).value).toContain('`GET|HEAD` `/blog/{slug}`');
+
+    const def = (await session.connection.sendRequest(DefinitionRequest.type, {
+      textDocument: { uri },
+      position: { line: 0, character: 12 },
+    })) as LocationLink[];
+    expect(def[0]?.targetUri).toBe(pathToUri(path.join(fixtureRoot, 'src/Controller/BlogController.php')));
+    expect(def[0]?.targetSelectionRange.start.line).toBe(26);
+
+    expect(await completionLabels(session, uri, 0, 9)).toContain('legacy_page');
+  });
+
+  it('notification symfony/workspaceTrusted : la console est lancée en cours de session', async () => {
+    session = startServer(fakeConsoleSettings);
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Workspace not trusted/);
+    await session.connection.sendNotification('symfony/workspaceTrusted');
+    await session.waitForLog(/Routes from debug:router: 12 routes/);
+  });
+
+  it('commande symfony.refreshIndex', async () => {
+    session = startServer(fakeConsoleSettings);
+    await initialize(session, fixtureRoot, { workspaceTrusted: true });
+    await session.waitForLog(/Routes from debug:router/);
+    const message = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.refreshIndex', arguments: [] });
+    expect(message).toBe('Index Symfony rafraîchi : 12 routes (debug:router), 10 templates.');
+  });
+
+  it('un contrôleur modifié (didChangeWatchedFiles) met à jour les routes', async () => {
+    const project = mkdtempSync(path.join(tmpdir(), 'sf-smoke-routes-'));
+    try {
+      writeFileSync(
+        path.join(project, 'composer.json'),
+        JSON.stringify({ require: { 'symfony/framework-bundle': '7.4.*' }, autoload: { 'psr-4': { 'App\\': 'src/' } } }),
+      );
+      mkdirSync(path.join(project, 'config'));
+      writeFileSync(path.join(project, 'config/routes.yaml'), 'controllers:\n    resource: ../src/Controller/\n    type: attribute\n');
+      mkdirSync(path.join(project, 'src/Controller'), { recursive: true });
+      const controller = path.join(project, 'src/Controller/AController.php');
+      const php = (name: string) =>
+        `<?php\nnamespace App\\Controller;\nclass AController { #[Route('/a', name: '${name}')] public function a() {} }\n`;
+      writeFileSync(controller, php('first'));
+
+      session = startServer();
+      await initialize(session, project);
+      await session.waitForLog(/Routes indexed: 1 routes/);
+      const uri = await open(session, path.join(project, 'templates/x.html.twig'), 'twig', "{{ path('') }}");
+      expect(await completionLabels(session, uri, 0, 9)).toEqual(['first']);
+
+      writeFileSync(controller, php('renamed'));
+      await session.connection.sendNotification(DidChangeWatchedFilesNotification.type, {
+        changes: [{ uri: pathToUri(controller), type: FileChangeType.Changed }],
+      });
+      const started = Date.now();
+      let labels: string[] = [];
+      while (Date.now() - started < 5000) {
+        labels = await completionLabels(session, uri, 0, 9);
+        if (labels.includes('renamed')) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(labels).toEqual(['renamed']);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });
 

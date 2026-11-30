@@ -1,9 +1,14 @@
-// Faux `bin/console` pour les tests de l'exécuteur, lancé avec `node` à la place de `php`.
-//   echo <mots…>        → écrit les mots sur stdout, code 0
-//   fail <code> <msg>   → écrit msg sur stderr, sort avec <code>
-//   sleep <ms>          → attend puis sort avec 0
-//   flood <octets>      → écrit <octets> octets sur stdout
-//   cwd                 → écrit le répertoire courant
+// Faux `bin/console` pour les tests, lancé avec `node` à la place de `php`.
+//   echo <mots…>                  → écrit les mots sur stdout, code 0
+//   fail <code> <msg>             → écrit msg sur stderr, sort avec <code>
+//   sleep <ms>                    → attend puis sort avec 0
+//   flood <octets>                → écrit <octets> octets sur stdout
+//   cwd                           → écrit le répertoire courant
+//   debug:router --format=json    → données figées (test/data/debug-router.json)
+//   cache:warmup                  → succès
+const fs = require('node:fs');
+const path = require('node:path');
+
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'echo':
@@ -21,6 +26,12 @@ switch (cmd) {
     break;
   case 'cwd':
     process.stdout.write(process.cwd());
+    break;
+  case 'debug:router':
+    process.stdout.write(fs.readFileSync(path.join(__dirname, '../data/debug-router.json')));
+    break;
+  case 'cache:warmup':
+    process.stdout.write(' [OK] Cache warmed.');
     break;
   default:
     process.stderr.write(`commande inconnue : ${cmd}`);

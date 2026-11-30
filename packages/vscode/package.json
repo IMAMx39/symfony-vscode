@@ -20,10 +20,36 @@
     "onLanguage:twig",
     "onLanguage:yaml"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dans un dossier non approuvé, bin/console n'est jamais exécuté : seule l'analyse statique (attributs, YAML, XML, templates) est disponible.",
+      "restrictedConfigurations": [
+        "symfony.consolePath",
+        "symfony.executor",
+        "symfony.dockerService",
+        "symfony.dockerWorkdir",
+        "symfony.phpPath"
+      ]
+    }
+  },
   "contributes": {
+    "commands": [
+      {
+        "command": "symfony.refreshIndex",
+        "title": "Refresh index",
+        "category": "Symfony"
+      }
+    ],
     "configuration": {
       "title": "Symfony",
       "properties": {
+        "symfony.runConsoleOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Au démarrage, exécuter bin/console (debug:router…) en arrière-plan pour compléter l'index. Uniquement dans un dossier approuvé (Workspace Trust)."
+        },
         "symfony.consolePath": {
           "type": "string",
           "default": "bin/console",
