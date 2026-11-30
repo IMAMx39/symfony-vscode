@@ -65,13 +65,13 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : F5 ouvre `fixtures/symfony-app`, la détection apparaît dans l'output channel, `npm test` passe.
 
 ### Jalon 1 : templates Twig
-- [ ] Index de tous les templates, avec leur nom logique (`base.html.twig`, `@Admin/x.html.twig`).
-- [ ] **Complétion** des noms de templates dans :
-  - [ ] PHP : `$this->render('…')`, `renderView`, `#[Template('…')]`
-  - [ ] Twig : `{% extends %}`, `{% include %}`, `{% embed %}`, `{% import %}`, `include()`
-- [ ] **Aller à la définition** (Ctrl+clic) sur ces chaînes.
-- [ ] **Diagnostic** si le template n'existe pas.
-- [ ] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
+- [x] Index de tous les templates, avec leur nom logique (`base.html.twig`, `@Admin/x.html.twig`).
+- [x] **Complétion** des noms de templates dans :
+  - [x] PHP : `$this->render('…')`, `renderView`, `#[Template('…')]`
+  - [x] Twig : `{% extends %}`, `{% include %}`, `{% embed %}`, `{% import %}`, `include()`
+- [x] **Aller à la définition** (Ctrl+clic) sur ces chaînes.
+- [x] **Diagnostic** si le template n'existe pas.
+- [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 2 : routes
 - [ ] Index des routes (debug:router JSON, sinon parsing des attributs `#[Route]` et du YAML).
@@ -104,6 +104,8 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Fixture : `npm test` ne dépend ni de Composer ni de Docker ; un `DebugContainer.xml` et un `debug:router` JSON figés sont versionnés comme données de test.
 - XML du conteneur : lecture en streaming (`sax`), asynchrone.
 - Définition vers un contrôleur : résolution `Class::method` → fichier via le mapping PSR-4 de `composer.json`.
+- Fichiers de configuration (`twig.yaml`…) : lus avec la bibliothèque `yaml` ; tree-sitter sert aux documents ouverts, quand on a besoin des positions.
+- Features : fonctions pures dans `features/`, composées dans `server.ts` (une connexion LSP n'accepte qu'un gestionnaire par requête, ex. `onCompletion`).
 
 ## Règles de code
 

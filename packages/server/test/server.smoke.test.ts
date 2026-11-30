@@ -61,8 +61,12 @@ function startServer(): Session {
   let stderr = '';
   child.stderr!.on('data', (d: Buffer) => (stderr += d.toString()));
 
-  connection.onNotification(LogMessageNotification.type, ({ message }) => logs.push(message));
-  connection.onNotification(PublishDiagnosticsNotification.type, (p) => diagnostics.set(p.uri, p.diagnostics));
+  connection.onNotification(LogMessageNotification.type, ({ message }) => {
+    logs.push(message);
+  });
+  connection.onNotification(PublishDiagnosticsNotification.type, (p) => {
+    diagnostics.set(p.uri, p.diagnostics);
+  });
   connection.onRequest(ConfigurationRequest.type, (params) => params.items.map(() => ({ executor: 'local' })));
   connection.onRequest(RegistrationRequest.type, (p) => {
     registrations.push(...p.registrations.map((r) => r.method));
@@ -167,6 +171,7 @@ describe('serveur LSP (bundle)', () => {
   it('templates : complétion, définition et diagnostics via LSP', async () => {
     session = startServer();
     await initialize(session, fixtureRoot);
+    await session.waitForLog(/tree-sitter ready/);
     await session.waitForLog(/Templates indexed/);
 
     const file = path.join(fixtureRoot, 'src/Controller/SmokeController.php');
@@ -196,6 +201,7 @@ describe('serveur LSP (bundle)', () => {
 
     session = startServer();
     await initialize(session, project);
+    await session.waitForLog(/tree-sitter ready/);
     await session.waitForLog(/Templates indexed: 1 templates/);
 
     const uri = await open(session, path.join(project, 'templates/page.html.twig'), 'twig', "{% extends '' %}");
