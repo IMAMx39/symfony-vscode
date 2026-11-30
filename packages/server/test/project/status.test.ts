@@ -14,6 +14,7 @@ const base: ProjectStatus = {
   translations: 10,
   defaultLocale: 'fr',
   entities: 2,
+  usages: 57,
   console: { state: 'ok' },
 };
 
@@ -26,6 +27,7 @@ describe('formatStatus', () => {
     expect(text).toContain('340 services, 80 paramètres (XML du conteneur + config)');
     expect(text).toContain('10 clés de traduction (locale par défaut : fr)');
     expect(text).toContain('2 entités Doctrine');
+    expect(text).toContain('57 usages (références inverses)');
     expect(text).toContain('bin/console : OK');
     expect(text).toContain('Mémoire du serveur : 42 Mo');
   });

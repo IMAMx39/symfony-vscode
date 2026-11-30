@@ -5,6 +5,8 @@ import {
   LanguageClient,
   type LanguageClientOptions,
   type ServerOptions,
+  type Location,
+  type Position,
   TransportKind,
 } from 'vscode-languageclient/node';
 
@@ -86,6 +88,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       void client?.sendNotification('symfony/workspaceTrusted');
+    }),
+    // Clic sur un CodeLens du serveur : arguments LSP (uri, position, emplacements) convertis pour
+    // la vue « références » native de VS Code.
+    vscode.commands.registerCommand('symfony.showReferences', async (uri: string, position: Position, locations: Location[]) => {
+      const p2c = client!.protocol2CodeConverter;
+      await vscode.commands.executeCommand(
+        'editor.action.showReferences',
+        p2c.asUri(uri),
+        p2c.asPosition(position),
+        locations.map((l) => p2c.asLocation(l)),
+      );
     }),
     vscode.commands.registerCommand('symfony.showStatus', async () => {
       const text = await vscode.commands.executeCommand<string | null>('symfony.status');

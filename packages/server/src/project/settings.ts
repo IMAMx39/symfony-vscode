@@ -19,6 +19,8 @@ export interface SymfonySettings {
   projectRoot: string;
   /** Familles de diagnostics publiées. */
   diagnostics: DiagnosticSettings;
+  /** CodeLens : routes au-dessus des actions de contrôleur, usages en tête des templates. */
+  codeLens: boolean;
 }
 
 export interface DiagnosticSettings {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   runConsoleOnStartup: true,
   projectRoot: '',
   diagnostics: Object.freeze({ templates: true, routes: true, translations: true }),
+  codeLens: true,
 });
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -69,5 +72,6 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
       routes: bool(diag['routes'], d.diagnostics.routes),
       translations: bool(diag['translations'], d.diagnostics.translations),
     },
+    codeLens: bool(r['codeLens'], d.codeLens),
   };
 }

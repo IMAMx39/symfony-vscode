@@ -43,6 +43,7 @@ symfony-vscode/
 - `symfony.phpPath` (défaut `php`)
 - `symfony.containerXmlPath` (auto-détecté dans `var/cache/dev/*DebugContainer.xml` si vide)
 - `symfony.dockerWorkdir` (ex. `/var/www/html`) : racine du projet dans le conteneur, pour convertir les chemins conteneur ↔ hôte
+- `symfony.codeLens` (défaut `true`) : routes au-dessus des actions de contrôleur, usages en tête des templates
 
 ## Sources de données (par ordre de priorité)
 
@@ -109,10 +110,10 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires et de bout en bout, vérification sur au moins un vrai projet local et Docker, sans erreur dans la sortie « Symfony ».
 
 ### Jalon 7 : références inverses et CodeLens
-- [ ] Index des usages dans le PHP, le Twig et le YAML du projet : templates, routes, clés de traduction, services.
-- [ ] « Find All References » (Shift+F12) depuis un template, un nom de route (attribut `#[Route]`), une clé de catalogue, un ID de service.
-- [ ] CodeLens : chemin et méthodes de la route au-dessus des actions de contrôleur ; nombre d'usages au-dessus d'un template.
-- [ ] **Acceptation** : tests unitaires sur la fixture et vérification manuelle dans l'Extension Host.
+- [x] Index des usages dans le PHP, le Twig et le YAML du projet : templates, routes, clés de traduction, services (et paramètres).
+- [x] « Find All References » (Shift+F12) depuis un template, un nom de route (attribut `#[Route]`), une clé de catalogue, un ID de service.
+- [x] CodeLens : chemin et méthodes de la route au-dessus des actions de contrôleur ; nombre d'usages au-dessus d'un template.
+- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture, vérification manuelle dans l'Extension Host.
 
 ### Jalon 8 : corrections rapides et diagnostics
 - [ ] Code action « Créer le template » sur le diagnostic de template inconnu.
@@ -153,6 +154,8 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - `bin/console` (exécute le code PHP du projet) : lancé automatiquement au démarrage seulement si le dossier est approuvé (Workspace Trust, transmis par `initializationOptions.workspaceTrusted`) et si `symfony.runConsoleOnStartup` est vrai. Sinon : analyse statique seule.
 - Routes, Symfony 7.4 : `resource: routing.controllers` (recette par défaut) est lu comme un import d'attributs de `src/` (les contrôleurs à `#[Route]` autoconfigurés par le prototype `App\`). Les fichiers sans « Route » ne sont pas parsés.
 - Projets : détectés à la racine de chaque dossier du workspace, sinon dans ses sous-dossiers sur deux niveaux (hors `vendor/`, `node_modules/`, `var/` et dossiers cachés) ; `symfony.projectRoot` force la racine. État des index : notification `symfony/status` et commande `symfony.status` (texte), réutilisables par un autre client que VS Code.
+- Usages (références inverses) : PHP et Twig de tout le projet, YAML de `config/` ; ni `vendor/`, `var/`, `public/`, `translations/` (déclarations), `node_modules/` ni dossiers cachés. Mêmes détections que la complétion, valeurs statiques seulement. Le contenu d'un document ouvert (même non enregistré) remplace celui du disque ; relu du disque à la fermeture. Un template est trouvé sous tous ses noms (`admin/x.html.twig`, `@Admin/x.html.twig`) ; une clé de traduction de domaine inconnu (variable) compte pour tous les domaines.
+- « Find All References » : symbole sous le curseur (chaîne reconnue), sinon déclaration sur la ligne (route `#[Route]`/YAML/XML, clé de catalogue, service ou paramètre YAML), sinon nom de classe PHP (ses services, alias compris), sinon template Twig courant. CodeLens cliquables via la commande client `symfony.showReferences` (uri, position, emplacements LSP), non déclarée par le serveur : chaque client l'implémente (VS Code : `editor.action.showReferences`).
 - Routes : `debug:router` fait foi ; le parsing statique apporte les emplacements et couvre les fichiers modifiés depuis. Diagnostic « route inconnue » seulement si l'index est complet (console, ou configuration entièrement comprise statiquement).
 - Services : le XML du conteneur fait foi, mais Symfony en retire les services privés inutilisés ; l'analyse statique de la config (prototypes `App\:`, alias, paramètres) les complète et fournit les déclarations. Le XML figé des tests a ses chemins locaux remplacés par `/app`.
 - Traductions : catalogues lus directement (pas de console), dans l'ordre de `FrameworkExtension` (composants validator/form/security-core, bundles, `translator.paths`, `default_path`, récursif). Pour les composants et les bundles, seules la locale par défaut et les fallbacks sont indexées. La locale par défaut vient de `framework.default_locale` (paramètres résolus via l'index des services, `%kernel.project_dir%` = racine locale), sinon de `kernel.default_locale` du conteneur. Diagnostic « traduction absente » seulement si le domaine a au moins un catalogue dans la locale par défaut.

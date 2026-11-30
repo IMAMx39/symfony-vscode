@@ -11,6 +11,8 @@
 //                                    quand l'utilisateur approuve le dossier en cours de session.
 
 import {
+  type CodeLens,
+  CodeLensRefreshRequest,
   type CompletionItem,
   type Definition,
   type Diagnostic,
@@ -20,6 +22,7 @@ import {
   type Hover,
   type InitializeParams,
   type InitializeResult,
+  type Location,
   type LocationLink,
   type Position,
   ProposedFeatures,
@@ -30,6 +33,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { runConsole } from './console/executor';
+import { symfonyCodeLenses } from './features/codeLens';
 import { doctrineCompletion } from './features/doctrineCompletion';
 import { doctrineDefinition } from './features/doctrineDefinition';
 import type { DoctrineContext } from './features/doctrineReferences';
@@ -45,6 +49,7 @@ import { SERVICE_TRIGGER_CHARACTERS, serviceCompletion } from './features/servic
 import { serviceDefinition } from './features/serviceDefinition';
 import { serviceHover } from './features/serviceHover';
 import type { ServiceContext } from './features/serviceReferences';
+import { type ReferenceContext, symfonyReferences } from './features/symfonyReferences';
 import { TEMPLATE_TRIGGER_CHARACTERS, templateCompletion } from './features/templateCompletion';
 import { templateDefinition } from './features/templateDefinition';
 import { templateDiagnostics } from './features/templateDiagnostics';
@@ -54,6 +59,7 @@ import { translationDefinition } from './features/translationDefinition';
 import { translationDiagnostics } from './features/translationDiagnostics';
 import { translationHover } from './features/translationHover';
 import type { TranslationContext } from './features/translationReferences';
+import type { Usage } from './index/usageIndex';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
 import { Parsers, bundledAssets } from './parsing/parsers';
 import { findSymfonyProjects } from './project/detect';
@@ -78,6 +84,7 @@ const state = {
   supportsConfigurationRegistration: false,
   supportsWatchedFilesRegistration: false,
   supportsDefinitionLinks: false,
+  supportsCodeLensRefresh: false,
   /** Le client a approuvé le dossier : bin/console peut être exécuté. */
   consoleAllowed: false,
   projects: new Map<string, ProjectState>(),
@@ -102,6 +109,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   state.supportsConfigurationRegistration = caps.workspace?.didChangeConfiguration?.dynamicRegistration === true;
   state.supportsWatchedFilesRegistration = caps.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
   state.supportsDefinitionLinks = caps.textDocument?.definition?.linkSupport === true;
+  state.supportsCodeLensRefresh = caps.workspace?.codeLens?.refreshSupport === true;
   const options = params.initializationOptions as { workspaceTrusted?: unknown } | undefined;
   state.consoleAllowed = options?.workspaceTrusted === true;
   state.folders = params.workspaceFolders ?? (params.rootUri ? [{ uri: params.rootUri, name: 'root' }] : []);
@@ -112,6 +120,8 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, '.'])] },
       definitionProvider: true,
       hoverProvider: true,
+      referencesProvider: true,
+      codeLensProvider: { resolveProvider: false },
       executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
@@ -190,6 +200,7 @@ connection.onDidChangeConfiguration(() => {
       }
     }
     scheduleValidateAll(); // symfony.diagnostics.* a pu changer
+    scheduleCodeLensRefresh(); // symfony.codeLens a pu changer
     scheduleStatus();
   })();
 });
@@ -232,6 +243,7 @@ async function detectFolder(folder: string): Promise<void> {
     void track(projectState, rebuildTemplates(projectState));
     void track(projectState, indexServices(projectState, 'all'));
     void track(projectState, indexRoutes(projectState, { console: 'startup' }));
+    void track(projectState, indexUsages(projectState));
   }
 }
 
@@ -274,6 +286,7 @@ function projectStatus(p: ProjectState): ProjectStatus {
     translations: p.translations.size,
     defaultLocale: p.translations.defaultLocale,
     entities: p.entities.size,
+    usages: p.usages.size,
     console: p.console,
   };
 }
@@ -295,6 +308,7 @@ async function rebuildTemplates(project: ProjectState): Promise<void> {
       `Templates indexed: ${stats.templates} templates (${stats.roots} roots) in ${stats.durationMs} ms — ${project.root}`,
     );
     scheduleValidateAll();
+    scheduleCodeLensRefresh();
   } catch (err) {
     connection.console.error(`Template indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
@@ -357,6 +371,7 @@ async function indexRoutes(project: ProjectState, options: { console: 'startup' 
     const completeness = stats.complete ? 'complete' : `incomplete, ${stats.unresolved.length} unresolved resource(s)`;
     connection.console.info(`Routes indexed: ${stats.routes} routes (static, ${completeness}) in ${stats.durationMs} ms — ${project.root}`);
     scheduleValidateAll();
+    scheduleCodeLensRefresh();
   } catch (err) {
     connection.console.error(`Static route indexing failed for ${project.root}: ${errorMessage(err)}`);
     return;
@@ -380,12 +395,38 @@ async function runConsoleRoutes(project: ProjectState): Promise<boolean> {
     project.console = { state: 'ok' };
     connection.console.info(`Routes from debug:router: ${stats.routes} routes in ${stats.durationMs} ms — ${project.root}`);
     scheduleValidateAll();
+    scheduleCodeLensRefresh();
     return true;
   } catch (err) {
     project.console = { state: 'failed', message: errorMessage(err).split(/\r?\n/)[0] ?? '' };
     connection.console.warn(`debug:router failed, using static routes only: ${errorMessage(err)}`);
     return false;
   }
+}
+
+/** Usages (références inverses) : tous les fichiers sources, puis les documents ouverts par-dessus. */
+async function indexUsages(project: ProjectState): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildUsages(parsers);
+    if (!stats) return;
+    for (const document of documents.all()) {
+      const doc = trees.get(document);
+      if (doc?.path && projectFor(doc.path) === project) project.setDocumentUsages(parsers, doc);
+    }
+    connection.console.info(`Usages indexed: ${stats.usages} usages in ${stats.files} files in ${stats.durationMs} ms — ${project.root}`);
+    scheduleCodeLensRefresh();
+  } catch (err) {
+    connection.console.error(`Usage indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
+}
+
+/** Les CodeLens dépendent des index : le client les redemande pour les éditeurs visibles. */
+function scheduleCodeLensRefresh(): void {
+  if (!state.supportsCodeLensRefresh) return;
+  debounce('codelens', 300, () => {
+    connection.sendRequest(CodeLensRefreshRequest.type).catch(() => undefined);
+  });
 }
 
 /** Projet contenant le fichier (le plus profond en cas d'imbrication). */
@@ -434,6 +475,30 @@ function formContextFor(doc: ParsedDocument): FormContext | undefined {
   return { parsers: state.parsers, forms: project.forms, projectRoot: project.root };
 }
 
+function referenceContext(project: ProjectState, parsers: Parsers): ReferenceContext {
+  return {
+    parsers,
+    usages: project.usages,
+    templates: project.templates,
+    routes: project.routes,
+    translations: project.translations,
+    services: project.services,
+  };
+}
+
+/** Ce qui compte pour les compteurs : type, nom et domaine des usages (pas leurs positions). */
+function usageSignature(usages: readonly Usage[]): string {
+  return usages.map((u) => [u.kind, u.name, u.domain ?? ''].join(' ')).join('\n');
+}
+
+/** Prend en compte le contenu (même non enregistré) d'un document ouvert dans l'index des usages. */
+function syncDocumentUsages(project: ProjectState, doc: ParsedDocument): void {
+  if (!state.parsers || !project.usagesReady || !doc.path) return;
+  const before = usageSignature(project.usages.usagesIn(doc.path));
+  if (!project.setDocumentUsages(state.parsers, doc)) return;
+  if (usageSignature(project.usages.usagesIn(doc.path)) !== before) scheduleCodeLensRefresh();
+}
+
 function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers) return undefined;
@@ -466,6 +531,7 @@ connection.onExecuteCommand(async ({ command }) => {
     await track(project, rebuildTemplates(project));
     await track(project, indexServices(project, 'all'));
     await track(project, indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' }));
+    await track(project, indexUsages(project));
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
     summaries.push(
       `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
@@ -501,9 +567,24 @@ const FILE_CHANGE: Record<FileChangeType, FileChange> = {
   [FileChangeType.Deleted]: 'deleted',
 };
 
+/** Chemins des documents ouverts : leur contenu dans l'éditeur fait foi pour les usages. */
+function openDocumentPaths(): Set<string> {
+  const paths = new Set<string>();
+  for (const document of documents.all()) {
+    try {
+      paths.add(uriToPath(document.uri));
+    } catch {
+      // document non local
+    }
+  }
+  return paths;
+}
+
 connection.onDidChangeWatchedFiles(({ changes }) => {
   let indexChanged = false;
   const fileUpdates: Array<Promise<boolean>> = [];
+  const usageUpdates: Array<Promise<boolean>> = [];
+  const open = openDocumentPaths();
   for (const change of changes) {
     let file: string;
     try {
@@ -538,11 +619,23 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     } else if (translations === 'file') {
       fileUpdates.push(project.updateTranslationFile(file, kind).catch(() => false));
     }
+
+    if (state.parsers && project.usagesReady && !open.has(file)) {
+      usageUpdates.push(project.updateUsageFile(state.parsers, file, kind).catch(() => false));
+    }
+  }
+  if (usageUpdates.length) {
+    void Promise.all(usageUpdates).then((changed) => {
+      if (changed.some(Boolean)) scheduleCodeLensRefresh();
+    });
   }
   if (indexChanged) scheduleValidateAll();
   if (fileUpdates.length) {
     void Promise.all(fileUpdates).then((changed) => {
-      if (changed.some(Boolean)) scheduleValidateAll();
+      if (changed.some(Boolean)) {
+        scheduleValidateAll();
+        scheduleCodeLensRefresh();
+      }
     });
   }
 });
@@ -636,6 +729,30 @@ connection.onDefinition(async ({ textDocument, position }): Promise<Definition |
   return links.map((l) => ({ uri: l.targetUri, range: l.targetRange }));
 });
 
+// Références inverses : aussi depuis un fichier non parsé (route XML, catalogue XLIFF).
+connection.onReferences(({ textDocument, position, context }): Location[] | null => {
+  let file: string;
+  try {
+    file = uriToPath(textDocument.uri);
+  } catch {
+    return null;
+  }
+  const project = projectFor(file);
+  if (!project || !state.parsers) return null;
+  const doc = parsedDocument(textDocument.uri);
+  if (doc) syncDocumentUsages(project, doc);
+  const target = { path: file, ...(doc ? { doc } : {}) };
+  return symfonyReferences(referenceContext(project, state.parsers), target, position, context.includeDeclaration);
+});
+
+connection.onCodeLens(({ textDocument }): CodeLens[] => {
+  const doc = parsedDocument(textDocument.uri);
+  const project = projectFor(doc?.path);
+  if (!doc?.path || !project || !state.parsers || !project.settings.codeLens || project.isVendorFile(doc.path)) return [];
+  syncDocumentUsages(project, doc);
+  return symfonyCodeLenses(referenceContext(project, state.parsers), doc);
+});
+
 // ---------------------------------------------------------------------------------------------
 // Diagnostics (calculés après une courte pause de frappe)
 
@@ -648,6 +765,7 @@ function validate(uri: string): void {
     void connection.sendDiagnostics({ uri, version: doc.version, diagnostics: [] });
     return;
   }
+  syncDocumentUsages(project, doc);
   // Index pas encore construit : pas de diagnostic de cette famille plutôt que des faux positifs.
   if (!project.templatesReady && !project.routesReady && !project.translationsReady) return;
   const enabled = project.settings.diagnostics;
@@ -681,6 +799,18 @@ documents.onDidClose(({ document }) => {
   clearTimeout(pending.get(`validate:${document.uri}`));
   pending.delete(`validate:${document.uri}`);
   trees.delete(document.uri);
+  // Modifications abandonnées : le fichier sur le disque fait de nouveau foi pour les usages.
+  try {
+    const file = uriToPath(document.uri);
+    const project = projectFor(file);
+    if (project?.usagesReady && state.parsers) {
+      void project.updateUsageFile(state.parsers, file, 'changed').then((changed) => {
+        if (changed) scheduleCodeLensRefresh();
+      });
+    }
+  } catch {
+    // document non local
+  }
   void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 });
 

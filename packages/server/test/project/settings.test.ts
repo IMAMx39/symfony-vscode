@@ -33,6 +33,12 @@ describe('normalizeSettings', () => {
     expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false });
   });
 
+  it('CodeLens activés par défaut, désactivables', () => {
+    expect(DEFAULT_SETTINGS.codeLens).toBe(true);
+    expect(normalizeSettings({ codeLens: false }).codeLens).toBe(false);
+    expect(normalizeSettings({ codeLens: 'non' }).codeLens).toBe(true);
+  });
+
   it('retombe sur "local" pour un exécuteur inconnu', () => {
     expect(normalizeSettings({ executor: 'ssh' }).executor).toBe('local');
   });

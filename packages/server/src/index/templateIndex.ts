@@ -100,6 +100,12 @@ export class TemplateIndex {
     return this.byName.get(lookupKey(name)) ?? [];
   }
 
+  /** Noms logiques sous lesquels un fichier est indexé (`admin/x.html.twig`, `@Admin/x.html.twig`). */
+  namesOf(file: string): string[] {
+    const normalized = path.normalize(file);
+    return this.names().filter((name) => this.byName.get(name)?.some((l) => l.path === normalized));
+  }
+
   has(name: string): boolean {
     return this.resolve(name).length > 0;
   }

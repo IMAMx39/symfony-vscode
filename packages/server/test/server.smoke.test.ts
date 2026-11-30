@@ -1,11 +1,13 @@
 // Test de bout en bout du serveur BUNDLÉ (dist/server.js), lancé en stdio comme le fait VS Code.
 // `npm test` lance le build avant vitest.
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  CodeLensRefreshRequest,
+  CodeLensRequest,
   CompletionRequest,
   ConfigurationRequest,
   ExecuteCommandRequest,
@@ -24,11 +26,12 @@ import {
   LogMessageNotification,
   type ProtocolConnection,
   PublishDiagnosticsNotification,
+  ReferencesRequest,
   RegistrationRequest,
   ShutdownRequest,
 } from 'vscode-languageserver-protocol';
 import { StreamMessageReader, StreamMessageWriter, createProtocolConnection } from 'vscode-languageserver-protocol/node';
-import { pathToUri } from '../src/project/uri';
+import { pathToUri, uriToPath } from '../src/project/uri';
 import { fixtureRoot, serverRoot } from './helpers';
 
 /** Faux bin/console (node) : debug:router renvoie les données figées, sans PHP. */
@@ -47,6 +50,8 @@ interface Session {
   registrations: string[];
   /** Notifications symfony/status reçues. */
   statuses: Array<{ indexing: boolean; projects: Array<{ root: string; indexing: boolean; routes: number }> }>;
+  /** Demandes workspace/codeLens/refresh reçues. */
+  codeLensRefreshes: number;
   waitForLog(re: RegExp, timeoutMs?: number): Promise<string>;
   waitForDiagnostics(uri: string, predicate: (d: Diagnostic[]) => boolean): Promise<Diagnostic[]>;
 }
@@ -84,13 +89,17 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
   connection.onNotification('symfony/status', (status: Session['statuses'][number]) => {
     statuses.push(status);
   });
+  connection.onRequest(CodeLensRefreshRequest.type, () => {
+    session.codeLensRefreshes++;
+  });
   connection.onRequest(RegistrationRequest.type, (p) => {
     registrations.push(...p.registrations.map((r) => r.method));
   });
   connection.listen();
 
   const context = () => `Logs :\n${logs.join('\n')}\nstderr :\n${stderr}`;
-  return {
+  const session: Session = {
+    codeLensRefreshes: 0,
     child,
     connection,
     logs,
@@ -107,6 +116,7 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
         () => `diagnostics attendus pour ${uri} : ${JSON.stringify(diagnostics.get(uri))}\n${context()}`,
       ),
   };
+  return session;
 }
 
 async function initialize(s: Session, folder: string, initializationOptions?: unknown): Promise<void> {
@@ -121,6 +131,7 @@ async function initialize(s: Session, folder: string, initializationOptions?: un
         workspaceFolders: true,
         didChangeConfiguration: { dynamicRegistration: true },
         didChangeWatchedFiles: { dynamicRegistration: true },
+        codeLens: { refreshSupport: true },
       },
       textDocument: { definition: { linkSupport: true }, publishDiagnostics: {} },
     },
@@ -592,6 +603,89 @@ describe('serveur LSP : projets réels (jalon 6)', () => {
     const uri = await open(session, path.join(fixtureRoot, 'templates/smoke-diag.html.twig'), 'twig', "{% include 'nope.html.twig' %}\n{{ path('nope') }}");
     const diagnostics = await session.waitForDiagnostics(uri, (d) => d.length > 0);
     expect(diagnostics.map((d) => d.code)).toEqual(['route-not-found']);
+  });
+});
+
+describe('serveur LSP : références inverses et CodeLens (jalon 7)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  const rel = (uri: string) => path.relative(fixtureRoot, uriToPath(uri)).split(path.sep).join('/');
+
+  async function references(s: Session, uri: string, line: number, character: number, includeDeclaration = true) {
+    const locations = await s.connection.sendRequest(ReferencesRequest.type, {
+      textDocument: { uri },
+      position: { line, character },
+      context: { includeDeclaration },
+    });
+    return (locations ?? []).map((l) => `${rel(l.uri)}:${l.range.start.line}`);
+  }
+
+  async function openFixture(s: Session, file: string, languageId: string): Promise<string> {
+    return open(s, path.join(fixtureRoot, file), languageId, readFileSync(path.join(fixtureRoot, file), 'utf8'));
+  }
+
+  it('Find All References : déclaration, fichiers du disque et document ouvert non enregistré', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Usages indexed: \d+ usages in \d+ files/);
+    await session.waitForLog(/Routes indexed/);
+
+    const uri = await open(session, path.join(fixtureRoot, 'templates/smoke-refs.html.twig'), 'twig', "{{ path('app_home') }}");
+    expect(await references(session, uri, 0, 12)).toEqual([
+      'src/Controller/HomeController.php:11',
+      'src/Controller/BlogController.php:41',
+      'templates/base.html.twig:9',
+      'templates/home/index.html.twig:16',
+      'templates/smoke-refs.html.twig:0',
+    ]);
+    // Fichier XML non parsé : la ligne de la déclaration <route> suffit.
+    expect(await references(session, pathToUri(path.join(fixtureRoot, 'config/routes/feeds.xml')), 6, 20, false)).toEqual([
+      'templates/base.html.twig:5',
+    ]);
+  });
+
+  it('CodeLens : routes des actions, usages des templates, rafraîchissement demandé au client', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Usages indexed/);
+    await session.waitForLog(/Routes indexed/);
+    const s = session;
+    await waitUntil(
+      () => (s.codeLensRefreshes > 0 ? true : undefined),
+      () => 'aucune demande workspace/codeLens/refresh',
+    );
+
+    const blog = await openFixture(session, 'src/Controller/BlogController.php', 'php');
+    const lenses = (await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: blog } })) ?? [];
+    expect(lenses.map((l) => l.command?.title)).toContain('GET|HEAD /blog/{slug} · blog_show · 2 usages');
+    const show = lenses.find((l) => l.command?.title.includes('blog_show'));
+    expect(show?.command?.command).toBe('symfony.showReferences');
+
+    const base = await openFixture(session, 'templates/base.html.twig', 'twig');
+    const baseLenses = (await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: base } })) ?? [];
+    expect(baseLenses.map((l) => l.command?.title)).toEqual(['3 usages']);
+  });
+
+  it('symfony.codeLens = false : aucun CodeLens', async () => {
+    session = startServer({ executor: 'local', codeLens: false });
+    await initialize(session, fixtureRoot);
+    await session.waitForLog(/Usages indexed/);
+    const blog = await openFixture(session, 'src/Controller/BlogController.php', 'php');
+    expect(await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: blog } })).toEqual([]);
   });
 });
 

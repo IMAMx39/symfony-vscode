@@ -100,6 +100,19 @@ export class TranslationIndex {
     return new Map(sorted);
   }
 
+  /** Entrées retenues dont la déclaration est dans ce fichier de catalogue, par ligne. */
+  entriesIn(file: string): Array<{ domain: string; key: string; locale: string; location: SourceLocation }> {
+    const found: Array<{ domain: string; key: string; locale: string; location: SourceLocation }> = [];
+    for (const [domain, keys] of this.data) {
+      for (const [key, byLocale] of keys) {
+        for (const [locale, entry] of byLocale) {
+          if (entry.location.path === file) found.push({ domain, key, locale, location: entry.location });
+        }
+      }
+    }
+    return found.sort((a, b) => a.location.line - b.location.line || a.location.character - b.location.character);
+  }
+
   translation(domain: string, key: string, locale: string): TranslationEntry | undefined {
     return this.data.get(domain)?.get(key)?.get(locale);
   }

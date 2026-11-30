@@ -17,6 +17,8 @@ export interface ProjectStatus {
   translations: number;
   defaultLocale: string;
   entities: number;
+  /** Usages indexés (templates, routes, traductions, services, paramètres). */
+  usages: number;
   console: { state: ConsoleState; message?: string };
 }
 
@@ -47,6 +49,7 @@ function projectLines(p: ProjectStatus): string[] {
     `  ${p.services} services, ${p.parameters} paramètres (${services})`,
     `  ${p.translations} clés de traduction (locale par défaut : ${p.defaultLocale})`,
     `  ${p.entities} entités Doctrine`,
+    `  ${p.usages} usages (références inverses)`,
     `  bin/console : ${consoleText}`,
   ];
 }

@@ -105,4 +105,23 @@ export class RouteIndex {
   get(name: string): RouteInfo | undefined {
     return this.byName.get(name);
   }
+
+  all(): RouteInfo[] {
+    return [...this.byName.values()];
+  }
+
+  private controllers: Map<string, RouteInfo[]> | undefined;
+
+  /** Routes d'un contrôleur (`Classe::méthode`, ou `Classe` pour un contrôleur invocable). */
+  forController(controller: string): readonly RouteInfo[] {
+    if (!this.controllers) {
+      this.controllers = new Map();
+      for (const route of this.byName.values()) {
+        if (!route.controller) continue;
+        const key = route.controller.replace(/^\\/, '');
+        this.controllers.set(key, [...(this.controllers.get(key) ?? []), route]);
+      }
+    }
+    return this.controllers.get(controller) ?? [];
+  }
 }

@@ -6,6 +6,9 @@ import { findContainerXml, readContainerXml } from '../sources/services/containe
 import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
 import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
+import { UsageIndex } from '../index/usageIndex';
+import { extractUsages, loadUsageIndex, readFileUsages } from '../features/usages';
+import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
 import { readComposerInfo } from '../sources/composer';
 import { type EntityMappingDir, readDoctrineMappings } from '../sources/doctrine/doctrineConfig';
@@ -18,6 +21,7 @@ import { type StaticRoutes, importsCovering, loadStaticRoutes, parseAttributeFil
 import { discoverTemplateRoots } from '../sources/templateRoots';
 import { type CatalogueFile, parseCatalogueFileName, readCatalogueFile } from '../sources/translations/catalogues';
 import { type TranslationConfig, readTranslationConfig } from '../sources/translations/translationConfig';
+import { isUsageFile } from '../sources/usages/usageFiles';
 import {
   type TranslationDir,
   discoverTranslationDirs,
@@ -40,6 +44,7 @@ const ROUTE_CONFIG_FILES = ['config/routes.yaml', 'config/routes.php', 'composer
 export const WATCHED_GLOBS = [
   '**/*.twig',
   '**/src/**/*.php',
+  '**/tests/**/*.php',
   '**/config/routes/**',
   '**/config/packages/**',
   '**/config/services*.yaml',
@@ -78,6 +83,12 @@ export interface TemplateBuildStats {
   durationMs: number;
 }
 
+export interface UsageBuildStats {
+  usages: number;
+  files: number;
+  durationMs: number;
+}
+
 export interface RouteBuildStats {
   routes: number;
   complete: boolean;
@@ -106,8 +117,11 @@ export class ProjectState {
   repositories: RepositoryResolver | undefined;
   forms: FormTypeResolver | undefined;
   locator: ControllerLocator | undefined;
+  usages = UsageIndex.empty();
+  usagesReady = false;
 
   private templateGeneration = 0;
+  private usageGeneration = 0;
   private routeGeneration = 0;
   private serviceGeneration = 0;
   private translationGeneration = 0;
@@ -408,6 +422,41 @@ export class ProjectState {
     if (!file.endsWith('.php')) return false;
     if (this.entityFiles.has(file)) return 'rebuild';
     return this.entityMappings.some((m) => isInside(m.dir, file)) ? 'rebuild' : false;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Usages (références inverses)
+
+  /** Relit tous les fichiers sources du projet (PHP, Twig, YAML de config/). */
+  async rebuildUsages(parsers: Parsers): Promise<UsageBuildStats | undefined> {
+    const generation = ++this.usageGeneration;
+    const load = await loadUsageIndex(parsers, this.root);
+    if (generation !== this.usageGeneration) return undefined;
+    this.usages = load.index;
+    this.usagesReady = true;
+    return { usages: load.index.size, files: load.files, durationMs: load.durationMs };
+  }
+
+  /** Relit un fichier modifié sur le disque ; true si le fichier fait partie des sources lues. */
+  async updateUsageFile(parsers: Parsers, file: string, change: FileChange): Promise<boolean> {
+    if (change === 'deleted') {
+      // Un dossier supprimé n'est signalé qu'une fois : ses fichiers sont retirés avec lui.
+      return this.usages.removeFile(file) || this.usages.removeDirectory(file);
+    }
+    if (!isUsageFile(this.root, file)) return false;
+    const index = this.usages;
+    const usages = await readFileUsages(parsers, file);
+    if (index !== this.usages) return false; // index reconstruit entre-temps
+    if (usages) index.setFile(file, usages);
+    else index.removeFile(file);
+    return true;
+  }
+
+  /** Document ouvert : son contenu (même non enregistré) remplace celui du disque. */
+  setDocumentUsages(parsers: Parsers, doc: ParsedDocument): boolean {
+    if (!doc.path || !isUsageFile(this.root, doc.path)) return false;
+    this.usages.setFile(doc.path, extractUsages(parsers, doc));
+    return true;
   }
 
   // -------------------------------------------------------------------------------------------
