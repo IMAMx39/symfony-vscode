@@ -1,6 +1,6 @@
 <?php
 
-namespace ContainerENxEavu;
+namespace Container8LxHRH6;
 
 return [
     'App\\Controller\\LegacyController' => true,
@@ -13,6 +13,9 @@ return [
     'App\\Service\\Mailer' => true,
     'App\\Service\\Newsletter' => true,
     'App\\Service\\WelcomeMessage' => true,
+    'App\\Twig\\AppExtension' => true,
+    'App\\Twig\\Components\\Alert' => true,
+    'App\\Twig\\TextFilters' => true,
     'Doctrine\\DBAL\\Connection' => true,
     'Doctrine\\DBAL\\Connection $defaultConnection' => true,
     'Doctrine\\ORM\\EntityManagerInterface' => true,
@@ -72,6 +75,7 @@ return [
     'Symfony\\Contracts\\EventDispatcher\\EventDispatcherInterface' => true,
     'Symfony\\Contracts\\Translation\\LocaleAwareInterface' => true,
     'Symfony\\Contracts\\Translation\\TranslatorInterface' => true,
+    'Symfony\\UX\\TwigComponent\\ComponentRendererInterface' => true,
     'Twig\\Environment' => true,
     'argument_metadata_factory' => true,
     'argument_resolver' => true,
@@ -113,6 +117,7 @@ return [
     'cache.property_access' => true,
     'cache.property_info' => true,
     'cache.serializer' => true,
+    'cache.ux.twig_component' => true,
     'cache.validator' => true,
     'cache_clearer' => true,
     'cache_pool_clearer.cache_warmer' => true,
@@ -146,6 +151,7 @@ return [
     'console.command.secrets_remove' => true,
     'console.command.secrets_reveal' => true,
     'console.command.secrets_set' => true,
+    'console.command.stimulus_component_debug' => true,
     'console.command.translation_debug' => true,
     'console.command.translation_extract' => true,
     'console.command.translation_lint' => true,
@@ -409,6 +415,20 @@ return [
     'type_info.type_context_factory' => true,
     'uri_signer' => true,
     'url_helper' => true,
+    'ux.twig_component.cache_warmer' => true,
+    'ux.twig_component.command.debug' => true,
+    'ux.twig_component.component_factory' => true,
+    'ux.twig_component.component_logger_listener' => true,
+    'ux.twig_component.component_properties' => true,
+    'ux.twig_component.component_renderer' => true,
+    'ux.twig_component.component_stack' => true,
+    'ux.twig_component.component_template_finder' => true,
+    'ux.twig_component.data_collector' => true,
+    'ux.twig_component.twig.component_extension' => true,
+    'ux.twig_component.twig.component_runtime' => true,
+    'ux.twig_component.twig.environment_configurator' => true,
+    'ux.twig_component.twig.environment_configurator.inner' => true,
+    'ux.twig_component.twig.lexer' => true,
     'validate_request_listener' => true,
     'workflow.twig_extension' => true,
 ];

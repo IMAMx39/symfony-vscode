@@ -1,0 +1,5 @@
+twig_component:
+    anonymous_template_directory: 'components/'
+    defaults:
+        # Les composants de App\Twig\Components\ ont leur template dans templates/components/.
+        App\Twig\Components\: 'components/'

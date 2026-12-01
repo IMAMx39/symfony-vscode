@@ -679,7 +679,7 @@ describe('serveur LSP : références inverses et CodeLens (jalon 7)', () => {
 
     const base = await openFixture(session, 'templates/base.html.twig', 'twig');
     const baseLenses = (await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: base } })) ?? [];
-    expect(baseLenses.map((l) => l.command?.title)).toEqual(['3 usages']);
+    expect(baseLenses.map((l) => l.command?.title)).toEqual(['4 usages']);
   });
 
   it('symfony.codeLens = false : aucun CodeLens', async () => {
@@ -763,6 +763,45 @@ describe('serveur LSP : corrections rapides et diagnostics (jalon 8)', () => {
       expect(diagnostics.map((d) => d.message)).toEqual(['Service inconnu : « app.mailr »']);
     },
   );
+});
+
+describe('serveur LSP : Twig avancé (jalon 9)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('filtres, variables, blocs et composants : complétion et définition', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Twig indexed: \d+ filters/);
+    await s.waitForLog(/Indexing complete/);
+    const uri = await open(
+      s,
+      path.join(fixtureRoot, 'templates/home/smoke-twig.html.twig'),
+      'twig',
+      "{% extends 'base.html.twig' %}\n{% block  %}\n{{ 1999|price }}\n<twig:Al />\n{{ app }}",
+    );
+    expect(await completionLabels(s, uri, 1, 9)).toEqual(['title', 'body']);
+    expect(await completionLabels(s, uri, 2, 9)).toEqual(expect.arrayContaining(['price', 'upper', 'excerpt']));
+    expect(await completionLabels(s, uri, 3, 8)).toEqual(['Alert', 'Button:Primary', 'card']);
+    expect(await completionLabels(s, uri, 4, 3)).toEqual(expect.arrayContaining(['app', 'greeting']));
+    const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line: 2, character: 11 } });
+    const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
+    expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Twig/AppExtension.php']);
+  });
 });
 
 async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {

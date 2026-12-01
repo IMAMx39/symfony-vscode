@@ -104,6 +104,7 @@ describe('références inverses : templates', () => {
     expect(await refsInFile('templates/base.html.twig', { line: 3, character: 2 }, false)).toEqual([
       'templates/admin/layout.html.twig:0',
       'templates/home/about.html.twig:0',
+      'templates/home/components.html.twig:0',
       'templates/home/index.html.twig:0',
     ]);
   });
@@ -202,7 +203,7 @@ describe('CodeLens', () => {
   });
 
   it('template : nombre d’usages en tête de fichier', async () => {
-    expect(titles(await lenses('templates/base.html.twig'))).toEqual([[0, '3 usages']]);
+    expect(titles(await lenses('templates/base.html.twig'))).toEqual([[0, '4 usages']]);
     expect(titles(await lenses('templates/home/about.html.twig'))).toEqual([[0, '1 usage']]);
     expect(titles(await lenses('templates/components/card.html.twig'))).toEqual([[0, '1 usage']]);
   });

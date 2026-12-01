@@ -1,0 +1,341 @@
+{
+    "functions": {
+        "parent": null,
+        "block": null,
+        "attribute": null,
+        "max": [
+            "value",
+            "values"
+        ],
+        "min": [
+            "value",
+            "values"
+        ],
+        "range": [
+            "start",
+            "end",
+            "step = 1"
+        ],
+        "constant": [
+            "constant",
+            "object = null",
+            "checkDefined = false"
+        ],
+        "cycle": [
+            "values",
+            "position"
+        ],
+        "random": [
+            "charset",
+            "values = null",
+            "max = null"
+        ],
+        "date": [
+            "date = null",
+            "timezone = null"
+        ],
+        "include": [
+            "template",
+            "variables = []",
+            "withContext = true",
+            "ignoreMissing = false",
+            "sandboxed = false"
+        ],
+        "include_only": [
+            "template",
+            "variables = []",
+            "ignoreMissing = false"
+        ],
+        "source": [
+            "name",
+            "ignoreMissing = false"
+        ],
+        "enum_cases": [
+            "enum"
+        ],
+        "enum": [
+            "enum"
+        ],
+        "t": [
+            "message",
+            "parameters",
+            "domain"
+        ],
+        "url": [
+            "name",
+            "parameters",
+            "schemeRelative"
+        ],
+        "path": [
+            "name",
+            "parameters",
+            "relative"
+        ],
+        "render": [
+            "uri",
+            "options = []"
+        ],
+        "render_*": [
+            "strategy",
+            "uri",
+            "options = []"
+        ],
+        "fragment_uri": [
+            "controller",
+            "absolute = false",
+            "strict = true",
+            "sign = true"
+        ],
+        "controller": [
+            "controller",
+            "attributes = []",
+            "query = []"
+        ],
+        "absolute_url": [
+            "path"
+        ],
+        "relative_path": [
+            "path"
+        ],
+        "form_widget": null,
+        "form_errors": null,
+        "form_label": null,
+        "form_help": null,
+        "form_row": null,
+        "form_rest": null,
+        "form": null,
+        "form_start": null,
+        "form_end": null,
+        "csrf_token": [
+            "tokenId"
+        ],
+        "form_parent": [
+            "formView"
+        ],
+        "field_name": [
+            "view"
+        ],
+        "field_id": [
+            "view"
+        ],
+        "field_value": [
+            "view"
+        ],
+        "field_label": [
+            "view"
+        ],
+        "field_help": [
+            "view"
+        ],
+        "field_errors": [
+            "view"
+        ],
+        "field_choices": [
+            "view"
+        ],
+        "greeting": [
+            "name"
+        ],
+        "dump": [
+            "vars"
+        ],
+        "component": [
+            "name",
+            "props = []"
+        ],
+        "cva": [
+            "cva"
+        ],
+        "reading_time": [
+            "text"
+        ]
+    },
+    "filters": {
+        "date": [
+            "format = null",
+            "timezone = null"
+        ],
+        "date_modify": [
+            "modifier"
+        ],
+        "format": [
+            "values"
+        ],
+        "replace": [
+            "from"
+        ],
+        "number_format": [
+            "decimal = null",
+            "decimalPoint = null",
+            "thousandSep = null"
+        ],
+        "abs": [],
+        "round": [
+            "precision = 0",
+            "method = \"common\""
+        ],
+        "url_encode": [],
+        "json_encode": [
+            "flags = 0",
+            "depth = 512"
+        ],
+        "convert_encoding": [
+            "to",
+            "from"
+        ],
+        "title": [
+            "string"
+        ],
+        "capitalize": [
+            "string"
+        ],
+        "upper": [
+            "string"
+        ],
+        "lower": [
+            "string"
+        ],
+        "striptags": [
+            "allowable_tags = null"
+        ],
+        "trim": [
+            "characterMask = null",
+            "side = \"both\""
+        ],
+        "nl2br": [],
+        "spaceless": [],
+        "join": [
+            "glue = \"\"",
+            "and = null"
+        ],
+        "split": [
+            "value",
+            "delimiter",
+            "limit = null"
+        ],
+        "sort": [
+            "array",
+            "arrow = null"
+        ],
+        "merge": [],
+        "batch": [
+            "size",
+            "fill = null",
+            "preserveKeys = true"
+        ],
+        "column": [
+            "array",
+            "name",
+            "index = null"
+        ],
+        "filter": [
+            "array",
+            "arrow"
+        ],
+        "map": [
+            "array",
+            "arrow"
+        ],
+        "reduce": [
+            "array",
+            "arrow",
+            "initial = null"
+        ],
+        "find": [
+            "array",
+            "arrow"
+        ],
+        "reverse": [
+            "item",
+            "preserveKeys = false"
+        ],
+        "shuffle": [
+            "item"
+        ],
+        "length": [
+            "thing"
+        ],
+        "slice": [
+            "item",
+            "start",
+            "length = null",
+            "preserveKeys = false"
+        ],
+        "first": [
+            "item"
+        ],
+        "last": [
+            "item"
+        ],
+        "default": [
+            "default = \"\""
+        ],
+        "keys": [],
+        "invoke": [
+            "arguments"
+        ],
+        "escape": [
+            "strategy = \"html\"",
+            "charset = null",
+            "autoescape = false"
+        ],
+        "e": [
+            "strategy = \"html\"",
+            "charset = null",
+            "autoescape = false"
+        ],
+        "raw": null,
+        "trans": [
+            "arguments",
+            "domain",
+            "locale",
+            "count"
+        ],
+        "yaml_encode": [
+            "inline",
+            "dumpObjects"
+        ],
+        "yaml_dump": [
+            "inline",
+            "dumpObjects"
+        ],
+        "humanize": [],
+        "form_encode_currency": [
+            "widget = \"\""
+        ],
+        "price": [
+            "currency = \"EUR\""
+        ],
+        "doctrine_prettify_sql": [],
+        "doctrine_format_sql": [
+            "highlight"
+        ],
+        "doctrine_replace_query_parameters": [
+            "parameters"
+        ],
+        "excerpt": [
+            "length = 80"
+        ]
+    },
+    "tests": [
+        "even",
+        "odd",
+        "defined",
+        "same as",
+        "none",
+        "null",
+        "divisible by",
+        "constant",
+        "empty",
+        "iterable",
+        "sequence",
+        "mapping",
+        "true",
+        "selectedchoice",
+        "rootform",
+        "on_sale"
+    ],
+    "globals": [
+        "app"
+    ]
+}

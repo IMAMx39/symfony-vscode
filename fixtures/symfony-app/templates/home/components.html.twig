@@ -1,0 +1,10 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+    <twig:Alert message="Bienvenue" />
+    <twig:Button:Primary label="Envoyer" />
+    {{ component('Alert', {message: 'Encore'}) }}
+    {% component 'card' %}{% block content %}{{ 'Texte'|excerpt }}{% endblock %}{% endcomponent %}
+    {{ 1999|price }} {{ greeting('Ada') }} {{ reading_time('a b c') }}
+    {% if 10 is on_sale %}Promo{% endif %}
+{% endblock %}

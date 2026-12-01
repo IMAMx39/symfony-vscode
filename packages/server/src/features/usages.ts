@@ -7,12 +7,14 @@ import { normalizeTemplateName } from '../index/templateIndex';
 import { type Usage, UsageIndex } from '../index/usageIndex';
 import { type ParsedDocument, parseDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
+import { stringNodeAt } from '../parsing/stringReferences';
 import { pathToUri } from '../project/uri';
 import { listUsageFiles } from '../sources/usages/usageFiles';
 import { findRouteReferences, isCertainRouteReference } from './routeReferences';
 import { findSymbolReferences } from './serviceReferences';
 import { findTemplateReferences } from './templateReferences';
 import { findTranslationReferences } from './translationReferences';
+import { templateCallVariables } from './twigVariables';
 
 function byPosition(a: Usage, b: Usage): number {
   return a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character;
@@ -24,7 +26,10 @@ export function extractUsages(parsers: Parsers, doc: ParsedDocument): Usage[] {
   const usages: Usage[] = [];
 
   for (const ref of findTemplateReferences(parsers, doc)) {
-    if (!ref.dynamic && ref.name !== '') usages.push({ kind: 'template', name: normalizeTemplateName(ref.name), path: file, range: ref.range });
+    if (ref.dynamic || ref.name === '') continue;
+    const node = stringNodeAt(doc, ref.range.start);
+    const variables = node ? templateCallVariables(doc, node) : undefined;
+    usages.push({ kind: 'template', name: normalizeTemplateName(ref.name), path: file, range: ref.range, ...(variables ? { variables } : {}) });
   }
   for (const ref of findRouteReferences(parsers, doc)) {
     if (!ref.dynamic && ref.name !== '' && isCertainRouteReference(ref)) usages.push({ kind: 'route', name: ref.name, path: file, range: ref.range });

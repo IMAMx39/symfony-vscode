@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { EntityIndex } from '../index/entityIndex';
 import { RouteIndex, type RouteInfo } from '../index/routeIndex';
@@ -8,6 +9,18 @@ import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
 import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
 import { UsageIndex } from '../index/usageIndex';
+import { ComponentIndex } from '../index/componentIndex';
+import { TwigCallableIndex } from '../index/twigCallableIndex';
+import { type ComponentClass, type ComponentConfig, parseComponentClasses, readComponentConfig } from '../sources/twig/components';
+import { type TwigCallable, parseTwigCallables } from '../sources/twig/twigExtensions';
+import {
+  CORE_EXTENSIONS,
+  builtinCallables,
+  containerExtensionClasses,
+  listSourcePhpFiles,
+  readClassCallables,
+} from '../sources/twig/twigSources';
+import { readTwigConfig } from '../sources/twigConfig';
 import { extractUsages, loadUsageIndex, readFileUsages } from '../features/usages';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
@@ -90,6 +103,20 @@ export interface UsageBuildStats {
   durationMs: number;
 }
 
+export interface TwigBuildStats {
+  filters: number;
+  functions: number;
+  tests: number;
+  /** Le cœur de Twig vient de la table embarquée (vendor/twig/twig illisible). */
+  builtinCore: boolean;
+  componentsEnabled: boolean;
+  components: number;
+  durationMs: number;
+}
+
+/** Fichiers dont le changement impose de relire la config Twig (globales, composants). */
+const TWIG_CONFIG_FILES = ['config/packages/twig.yaml', 'config/packages/twig_component.yaml', 'composer.json', 'vendor/composer/installed.json'];
+
 export interface RouteBuildStats {
   routes: number;
   complete: boolean;
@@ -120,9 +147,22 @@ export class ProjectState {
   locator: ControllerLocator | undefined;
   usages = UsageIndex.empty();
   usagesReady = false;
+  /** Filtres, fonctions et tests Twig. */
+  callables = TwigCallableIndex.empty();
+  twigReady = false;
+  /** Variables globales Twig : `app` et `twig.globals`. */
+  twigGlobals: string[] = ['app'];
 
   private templateGeneration = 0;
   private usageGeneration = 0;
+  private twigGeneration = 0;
+  private twigCore: TwigCallable[][] = [];
+  /** Extensions du conteneur, par fichier, dans l'ordre du XML. */
+  private twigContainer = new Map<string, TwigCallable[]>();
+  /** Callables et composants déclarés dans src/, par fichier (mis à jour à chaque enregistrement). */
+  private twigProject = new Map<string, TwigCallable[]>();
+  private componentClasses = new Map<string, ComponentClass[]>();
+  private componentConfig: ComponentConfig = { enabled: false, anonymousDirectory: 'components', defaults: [] };
   private routeGeneration = 0;
   private serviceGeneration = 0;
   private translationGeneration = 0;
@@ -464,6 +504,104 @@ export class ProjectState {
   setDocumentUsages(parsers: Parsers, doc: ParsedDocument): boolean {
     if (!doc.path || !isUsageFile(this.root, doc.path)) return false;
     this.usages.setFile(doc.path, extractUsages(parsers, doc));
+    return true;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Twig : filtres, fonctions, tests, globales, composants
+
+  /** Relit les extensions Twig (cœur, conteneur, src/) et les composants. À appeler après rebuildServices. */
+  async rebuildTwig(parsers: Parsers): Promise<TwigBuildStats | undefined> {
+    const generation = ++this.twigGeneration;
+    const started = Date.now();
+    const [composer, twigConfig] = await Promise.all([readComposerInfo(this.root), readTwigConfig(this.root)]);
+    const core: TwigCallable[][] = [];
+    for (const cls of CORE_EXTENSIONS) {
+      const found = await readClassCallables(parsers, composer.psr4, cls);
+      if (found) core.push(found.callables);
+    }
+    const builtinCore = core.length === 0;
+    if (builtinCore) core.push(builtinCallables());
+    const container = new Map<string, TwigCallable[]>();
+    for (const cls of containerExtensionClasses(this.services)) {
+      const found = await readClassCallables(parsers, composer.psr4, cls);
+      if (found && !container.has(found.file)) container.set(found.file, found.callables);
+    }
+    const project = new Map<string, TwigCallable[]>();
+    const components = new Map<string, ComponentClass[]>();
+    for (const file of await listSourcePhpFiles(this.root)) {
+      let text: string;
+      try {
+        text = await readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      const callables = parseTwigCallables(parsers, file, text);
+      if (callables.length > 0) project.set(file, callables);
+      const classes = parseComponentClasses(parsers, file, text);
+      if (classes.length > 0) components.set(file, classes);
+    }
+    const componentConfig = await readComponentConfig(this.root, composer.installedPackages);
+    if (generation !== this.twigGeneration) return undefined;
+    this.twigCore = core;
+    this.twigContainer = container;
+    this.twigProject = project;
+    this.componentClasses = components;
+    this.componentConfig = componentConfig;
+    this.twigGlobals = [...new Set(['app', ...twigConfig.globals])];
+    this.remergeCallables();
+    this.twigReady = true;
+    return {
+      filters: this.callables.all('filter').length,
+      functions: this.callables.all('function').length,
+      tests: this.callables.all('test').length,
+      builtinCore,
+      componentsEnabled: componentConfig.enabled,
+      components: this.components.size,
+      durationMs: Date.now() - started,
+    };
+  }
+
+  /** Ordre d'enregistrement : cœur, extensions du conteneur, puis celles de src/ seulement (version la plus récente d'un fichier). */
+  private remergeCallables(): void {
+    const groups: TwigCallable[][] = [...this.twigCore];
+    for (const [file, callables] of this.twigContainer) groups.push(this.twigProject.get(file) ?? callables);
+    for (const [file, callables] of this.twigProject) if (!this.twigContainer.has(file)) groups.push(callables);
+    this.callables = TwigCallableIndex.build(groups);
+  }
+
+  /** Composants Twig (les anonymes suivent l'index des templates). */
+  get components(): ComponentIndex {
+    if (!this.componentConfig.enabled) return ComponentIndex.empty();
+    return ComponentIndex.build(this.componentConfig, [...this.componentClasses.values()].flat(), this.templates);
+  }
+
+  /** Effet d'un changement de fichier sur Twig : tout relire, re-parser ce fichier, ou rien. */
+  twigImpact(file: string): 'rebuild' | 'file' | false {
+    const rel = this.rel(file);
+    if (TWIG_CONFIG_FILES.includes(rel)) return 'rebuild';
+    return this.twigReady && rel.startsWith('src/') && rel.endsWith('.php') ? 'file' : false;
+  }
+
+  /** Re-parse un fichier PHP de src/ ; true si les callables ou les composants ont changé. */
+  async updateTwigFile(parsers: Parsers, file: string, change: FileChange): Promise<boolean> {
+    let text = '';
+    if (change !== 'deleted') {
+      try {
+        text = await readFile(file, 'utf8');
+      } catch {
+        text = '';
+      }
+    }
+    const callables = parseTwigCallables(parsers, file, text);
+    const classes = parseComponentClasses(parsers, file, text);
+    const before = JSON.stringify([this.twigProject.get(file) ?? [], this.componentClasses.get(file) ?? []]);
+    if (callables.length > 0) this.twigProject.set(file, callables);
+    else this.twigProject.delete(file);
+    if (classes.length > 0) this.componentClasses.set(file, classes);
+    else this.componentClasses.delete(file);
+    if (JSON.stringify([callables, classes]) === before) return false;
+    this.remergeCallables();
     return true;
   }
 

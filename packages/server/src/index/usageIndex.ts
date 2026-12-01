@@ -7,6 +7,13 @@ import type { Range } from 'vscode-languageserver';
 
 export type UsageKind = 'template' | 'route' | 'translation' | 'service' | 'parameter';
 
+/** Variable transmise à un template par l'appel qui le rend. */
+export interface TemplateVariable {
+  name: string;
+  /** Plage du nom (clé du tableau ou du hash, guillemets exclus). */
+  range: Range;
+}
+
 export interface Usage {
   kind: UsageKind;
   /** Nom tel qu'écrit : template (normalisé), route, clé de traduction, ID de service, paramètre. */
@@ -16,6 +23,8 @@ export interface Usage {
   path: string;
   /** Plage du nom, guillemets exclus. */
   range: Range;
+  /** Templates : variables transmises par un littéral (`render('x', ['a' => …])`, `with {a: …}`). */
+  variables?: TemplateVariable[];
 }
 
 /** Ordre d'affichage : par fichier, puis par position. */

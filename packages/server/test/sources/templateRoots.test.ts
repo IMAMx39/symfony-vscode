@@ -82,7 +82,7 @@ describe('readTwigConfig', () => {
     const tmp = mkdtempSync(path.join(tmpdir(), 'sf-twigcfg-'));
     try {
       const cfg = await readTwigConfig(tmp);
-      expect(cfg).toEqual({ defaultPath: path.join(tmp, 'templates'), paths: [] });
+      expect(cfg).toEqual({ defaultPath: path.join(tmp, 'templates'), paths: [], globals: [] });
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -133,10 +133,15 @@ describe('discoverBundles', () => {
 describe('discoverTemplateRoots', () => {
   it('fixture : @Admin puis le namespace principal (comme debug:twig)', async () => {
     const { roots } = await discoverTemplateRoots(fixtureRoot);
-    // Avec vendor/ : DoctrineBundle et les thèmes de formulaire de twig-bridge (symfony/form installé).
+    // Avec vendor/ : DoctrineBundle, TwigComponentBundle et les thèmes de formulaire de twig-bridge (symfony/form installé).
     expect(roots.map((r) => [r.namespace, r.dir])).toEqual([
       ['Admin', path.join(fixtureRoot, 'templates/admin')],
-      ...(fixtureVendor ? [['Doctrine', path.join(fixtureRoot, 'vendor/doctrine/doctrine-bundle/templates')]] : []),
+      ...(fixtureVendor
+        ? [
+            ['Doctrine', path.join(fixtureRoot, 'vendor/doctrine/doctrine-bundle/templates')],
+            ['TwigComponent', path.join(fixtureRoot, 'vendor/symfony/ux-twig-component/templates')],
+          ]
+        : []),
       ['', path.join(fixtureRoot, 'templates')],
       ...(fixtureVendor ? [['', path.join(fixtureRoot, 'vendor/symfony/twig-bridge/Resources/views/Form')]] : []),
     ]);

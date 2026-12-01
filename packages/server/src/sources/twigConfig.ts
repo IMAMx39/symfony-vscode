@@ -14,6 +14,8 @@ export interface TwigConfig {
   defaultPath: string;
   /** `twig.paths`, dans l'ordre de déclaration. */
   paths: TwigPath[];
+  /** Noms des variables globales (`twig.globals`). */
+  globals: string[];
 }
 
 const CONFIG_FILE = 'config/packages/twig.yaml';
@@ -34,7 +36,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
  * Limites : la config PHP (twig.php) et les fichiers par environnement ne sont pas lus.
  */
 export async function readTwigConfig(projectRoot: string): Promise<TwigConfig> {
-  const config: TwigConfig = { defaultPath: path.join(projectRoot, 'templates'), paths: [] };
+  const config: TwigConfig = { defaultPath: path.join(projectRoot, 'templates'), paths: [], globals: [] };
 
   let doc: unknown;
   try {
@@ -50,6 +52,8 @@ export async function readTwigConfig(projectRoot: string): Promise<TwigConfig> {
   if (typeof defaultPath === 'string' && defaultPath.trim() !== '') {
     config.defaultPath = resolveDir(projectRoot, defaultPath);
   }
+
+  config.globals = Object.keys(record(twig['globals']) ?? {});
 
   const paths = twig['paths'];
   if (Array.isArray(paths)) {

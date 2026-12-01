@@ -81,4 +81,40 @@ const builtin = Object.fromEntries(Object.entries(formOptions).filter(([type]) =
 const builtinFile = path.join(repo, 'packages/server/src/sources/forms/builtinFormOptions.json');
 writeFileSync(builtinFile, JSON.stringify(builtin, null, 2) + '\n');
 console.log(`Table de repli : ${Object.keys(builtin).length} types natifs → ${path.relative(repo, builtinFile)}`);
+// Fonctions, filtres et tests Twig selon debug:twig (oracle des tests ; loader_paths contient des
+// chemins de cette machine : non conservé).
+const twig = JSON.parse(run('php', ['bin/console', 'debug:twig', '--format=json'], true));
+const debugTwig = { functions: twig.functions, filters: twig.filters, tests: twig.tests, globals: Object.keys(twig.globals ?? {}) };
+writeFileSync(path.join(dataDir, 'debug-twig.json'), JSON.stringify(debugTwig, null, 4) + '\n');
+console.log(`Données figées : debug:twig → ${path.relative(repo, dataDir)}/debug-twig.json`);
+
+// Table de repli embarquée (projets sans vendor/) : extensions que Twig\Environment ajoute
+// toujours (CoreExtension, EscaperExtension), avec la signature affichée par debug:twig.
+const coreNames = JSON.parse(
+  run(
+    'php',
+    [
+      '-r',
+      `require 'vendor/autoload.php';
+$out = ['filters' => [], 'functions' => [], 'tests' => []];
+foreach ([new Twig\\Extension\\CoreExtension(), new Twig\\Extension\\EscaperExtension()] as $ext) {
+    foreach ($ext->getFilters() as $c) $out['filters'][] = $c->getName();
+    foreach ($ext->getFunctions() as $c) $out['functions'][] = $c->getName();
+    foreach ($ext->getTests() as $c) $out['tests'][] = $c->getName();
+}
+echo json_encode($out);`,
+    ],
+    true,
+  ),
+);
+const builtinTwig = {};
+for (const kind of ['filters', 'functions', 'tests']) {
+  const signatures = Array.isArray(twig[kind]) ? {} : twig[kind];
+  builtinTwig[kind] = Object.fromEntries([...new Set(coreNames[kind])].sort().map((name) => [name, signatures[name] ?? null]));
+}
+const builtinTwigFile = path.join(repo, 'packages/server/src/sources/twig/builtinTwig.json');
+mkdirSync(path.dirname(builtinTwigFile), { recursive: true });
+writeFileSync(builtinTwigFile, JSON.stringify(builtinTwig, null, 2) + '\n');
+console.log(`Table de repli : fonctions, filtres et tests du cœur de Twig → ${path.relative(repo, builtinTwigFile)}`);
+
 console.log('Fixture prête :', fixture);

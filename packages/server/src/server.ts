@@ -65,6 +65,9 @@ import { translationCompletion } from './features/translationCompletion';
 import { translationDefinition } from './features/translationDefinition';
 import { translationDiagnostics } from './features/translationDiagnostics';
 import { translationHover } from './features/translationHover';
+import { TWIG_TRIGGER_CHARACTERS, twigCompletion } from './features/twigCompletion';
+import type { TwigContext } from './features/twigContext';
+import { twigDefinition } from './features/twigDefinition';
 import type { TranslationContext } from './features/translationReferences';
 import type { Usage } from './index/usageIndex';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
@@ -128,7 +131,9 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
       // `.` : champs DQL (`p.|`) du QueryBuilder Doctrine.
-      completionProvider: { triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, '.'])] },
+      completionProvider: {
+        triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, ...TWIG_TRIGGER_CHARACTERS, '.'])],
+      },
       definitionProvider: true,
       hoverProvider: true,
       referencesProvider: true,
@@ -344,6 +349,23 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
   }
   await indexTranslations(project);
   await indexEntities(project);
+  await indexTwig(project);
+}
+
+/** Filtres, fonctions et tests Twig (cœur, extensions du conteneur, src/), globales et composants UX. */
+async function indexTwig(project: ProjectState): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildTwig(parsers);
+    if (!stats) return;
+    const core = stats.builtinCore ? ', Twig core from the embedded table (no vendor/)' : '';
+    const components = stats.componentsEnabled ? `, ${stats.components} UX components` : '';
+    connection.console.info(
+      `Twig indexed: ${stats.filters} filters, ${stats.functions} functions, ${stats.tests} tests${components}${core} in ${stats.durationMs} ms — ${project.root}`,
+    );
+  } catch (err) {
+    connection.console.error(`Twig indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
 }
 
 /** Entités Doctrine (mapping par attributs) ; réinitialise aussi les types de formulaire. */
@@ -485,6 +507,21 @@ function formContextFor(doc: ParsedDocument): FormContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers || !project.forms) return undefined;
   return { parsers: state.parsers, forms: project.forms, projectRoot: project.root };
+}
+
+function twigContextFor(doc: ParsedDocument): TwigContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers || doc.grammar !== 'twig') return undefined;
+  return {
+    parsers: state.parsers,
+    projectRoot: project.root,
+    templates: project.templates,
+    usages: project.usages,
+    callables: project.callables,
+    components: project.components,
+    globals: project.twigGlobals,
+    readText,
+  };
 }
 
 function referenceContext(project: ProjectState, parsers: Parsers): ReferenceContext {
@@ -632,6 +669,13 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       fileUpdates.push(project.updateTranslationFile(file, kind).catch(() => false));
     }
 
+    const twig = project.twigImpact(file);
+    if (twig === 'rebuild') {
+      debounce(`twig:${project.root}`, 300, () => void track(project, indexTwig(project)));
+    } else if (twig === 'file' && state.parsers) {
+      fileUpdates.push(project.updateTwigFile(state.parsers, file, kind).catch(() => false));
+    }
+
     if (state.parsers && project.usagesReady && !open.has(file)) {
       usageUpdates.push(project.updateUsageFile(state.parsers, file, kind).catch(() => false));
     }
@@ -699,6 +743,13 @@ function withServices<T>(fn: (ctx: ServiceContext, doc: ParsedDocument, position
   };
 }
 
+function withTwig<T>(fn: (ctx: TwigContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = twigContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
 const completionProviders: Array<Provider<CompletionItem[]>> = [
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
@@ -707,6 +758,7 @@ const completionProviders: Array<Provider<CompletionItem[]>> = [
   withTranslations(translationCompletion),
   withDoctrine(doctrineCompletion),
   withForms(formCompletion),
+  withTwig(twigCompletion),
 ];
 const definitionProviders: Array<Provider<LocationLink[]>> = [
   withTemplates(templateDefinition),
@@ -715,6 +767,7 @@ const definitionProviders: Array<Provider<LocationLink[]>> = [
   withTranslations(translationDefinition),
   withDoctrine(doctrineDefinition),
   withForms(formDefinition),
+  withTwig(twigDefinition),
 ];
 const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover), withTranslations(translationHover)];
 

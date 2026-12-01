@@ -16,6 +16,7 @@
       <parameter key="FrameworkBundle">Symfony\Bundle\FrameworkBundle\FrameworkBundle</parameter>
       <parameter key="TwigBundle">Symfony\Bundle\TwigBundle\TwigBundle</parameter>
       <parameter key="DoctrineBundle">Doctrine\Bundle\DoctrineBundle\DoctrineBundle</parameter>
+      <parameter key="TwigComponentBundle">Symfony\UX\TwigComponent\TwigComponentBundle</parameter>
     </parameter>
     <parameter key="kernel.bundles_metadata" type="collection">
       <parameter key="FrameworkBundle" type="collection">
@@ -29,6 +30,10 @@
       <parameter key="DoctrineBundle" type="collection">
         <parameter key="path">/app/vendor/doctrine/doctrine-bundle</parameter>
         <parameter key="namespace">Doctrine\Bundle\DoctrineBundle</parameter>
+      </parameter>
+      <parameter key="TwigComponentBundle" type="collection">
+        <parameter key="path">/app/vendor/symfony/ux-twig-component</parameter>
+        <parameter key="namespace">Symfony\UX\TwigComponent</parameter>
       </parameter>
     </parameter>
     <parameter key="kernel.charset">UTF-8</parameter>
@@ -47,6 +52,9 @@
         <parameter key="all">true</parameter>
       </parameter>
       <parameter key="Doctrine\Bundle\DoctrineBundle\DoctrineBundle" type="collection">
+        <parameter key="all">true</parameter>
+      </parameter>
+      <parameter key="Symfony\UX\TwigComponent\TwigComponentBundle" type="collection">
         <parameter key="all">true</parameter>
       </parameter>
     </parameter>
@@ -196,6 +204,15 @@
     </service>
     <service id="App\Service\WelcomeMessage" class="App\Service\WelcomeMessage" autowire="true" autoconfigure="true">
       <argument type="service" id="translator.default"/>
+    </service>
+    <service id="App\Twig\AppExtension" class="App\Twig\AppExtension" autowire="true" autoconfigure="true">
+      <tag name="twig.extension"/>
+    </service>
+    <service id="App\Twig\Components\Alert" class="App\Twig\Components\Alert" shared="false" autowire="true" autoconfigure="true">
+      <tag name="twig.component" expose_public_props="true" attributes_var="attributes"/>
+    </service>
+    <service id="App\Twig\TextFilters" class="App\Twig\TextFilters" autowire="true" autoconfigure="true">
+      <tag name="twig.attribute_extension"/>
     </service>
     <service id="controller_resolver" class="Symfony\Bundle\FrameworkBundle\Controller\ControllerResolver">
       <tag name="monolog.logger" channel="request"/>
@@ -556,6 +573,22 @@
         </argument>
         <argument>192</argument>
       </call>
+      <call method="addListener">
+        <argument>Symfony\UX\TwigComponent\Event\PreRenderEvent</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="ux.twig_component.component_logger_listener"/>
+          <argument>onPreRender</argument>
+        </argument>
+        <argument>255</argument>
+      </call>
+      <call method="addListener">
+        <argument>Symfony\UX\TwigComponent\Event\PostRenderEvent</argument>
+        <argument type="collection">
+          <argument type="service_closure" id="ux.twig_component.component_logger_listener"/>
+          <argument>onPostRender</argument>
+        </argument>
+        <argument>-255</argument>
+      </call>
     </service>
     <service id="http_kernel" class="Symfony\Component\HttpKernel\HttpKernel" public="true">
       <tag name="container.hot_path"/>
@@ -636,6 +669,9 @@
         <argument key="doctrine" type="service" id="doctrine" on-invalid="ignore_uninitialized"/>
         <argument key="doctrine.debug_data_holder" type="service" id="doctrine.debug_data_holder" on-invalid="ignore_uninitialized"/>
         <argument key="form.type.entity" type="service" id="form.type.entity" on-invalid="ignore_uninitialized"/>
+        <argument key="ux.twig_component.component_factory" type="service" id="ux.twig_component.component_factory" on-invalid="ignore_uninitialized"/>
+        <argument key="ux.twig_component.component_renderer" type="service" id="ux.twig_component.component_renderer" on-invalid="ignore_uninitialized"/>
+        <argument key="cache.ux.twig_component" type="service" id="cache.ux.twig_component" on-invalid="ignore_uninitialized"/>
         <argument key="logger" type="service" id="logger" on-invalid="ignore_uninitialized"/>
       </argument>
       <argument type="collection">
@@ -691,6 +727,15 @@
           <argument>reset</argument>
         </argument>
         <argument key="form.type.entity" type="collection">
+          <argument>reset</argument>
+        </argument>
+        <argument key="ux.twig_component.component_factory" type="collection">
+          <argument>reset</argument>
+        </argument>
+        <argument key="ux.twig_component.component_renderer" type="collection">
+          <argument>reset</argument>
+        </argument>
+        <argument key="cache.ux.twig_component" type="collection">
           <argument>reset</argument>
         </argument>
         <argument key="logger" type="collection">
@@ -861,6 +906,7 @@
         <argument>cache.property_info</argument>
         <argument>cache.doctrine.orm.default.result</argument>
         <argument>cache.doctrine.orm.default.query</argument>
+        <argument>cache.ux.twig_component</argument>
       </argument>
       <call method="setName">
         <argument>cache:pool:clear</argument>
@@ -904,6 +950,7 @@
         <argument>cache.property_info</argument>
         <argument>cache.doctrine.orm.default.result</argument>
         <argument>cache.doctrine.orm.default.query</argument>
+        <argument>cache.ux.twig_component</argument>
       </argument>
       <call method="setName">
         <argument>cache:pool:delete</argument>
@@ -924,6 +971,7 @@
         <argument>cache.property_info</argument>
         <argument>cache.doctrine.orm.default.result</argument>
         <argument>cache.doctrine.orm.default.query</argument>
+        <argument>cache.ux.twig_component</argument>
       </argument>
       <call method="setName">
         <argument>cache:pool:list</argument>
@@ -1494,6 +1542,7 @@
         <argument key="cache.validator" type="service" id="cache.validator" on-invalid="ignore_uninitialized"/>
         <argument key="cache.serializer" type="service" id="cache.serializer" on-invalid="ignore_uninitialized"/>
         <argument key="cache.property_info" type="service" id="cache.property_info" on-invalid="ignore_uninitialized"/>
+        <argument key="cache.ux.twig_component" type="service" id="cache.ux.twig_component" on-invalid="ignore_uninitialized"/>
       </argument>
     </service>
     <service id="cache.global_clearer" class="Symfony\Component\HttpKernel\CacheClearer\Psr6CacheClearer" public="true">
@@ -1507,6 +1556,7 @@
         <argument key="cache.property_info" type="service" id="cache.property_info" on-invalid="ignore_uninitialized"/>
         <argument key="cache.doctrine.orm.default.result" type="service" id="cache.doctrine.orm.default.result" on-invalid="ignore_uninitialized"/>
         <argument key="cache.doctrine.orm.default.query" type="service" id="cache.doctrine.orm.default.query" on-invalid="ignore_uninitialized"/>
+        <argument key="cache.ux.twig_component" type="service" id="cache.ux.twig_component" on-invalid="ignore_uninitialized"/>
       </argument>
     </service>
     <service id="cache_pool_clearer.cache_warmer" class="Symfony\Bundle\FrameworkBundle\CacheWarmer\CachePoolClearerCacheWarmer">
@@ -1757,6 +1807,7 @@
           <argument>/app/vendor/symfony/framework-bundle/translations</argument>
           <argument>/app/vendor/symfony/twig-bundle/translations</argument>
           <argument>/app/vendor/doctrine/doctrine-bundle/translations</argument>
+          <argument>/app/vendor/symfony/ux-twig-component/translations</argument>
         </argument>
         <argument key="cache_vary" type="collection">
           <argument key="scanned_directories" type="collection">
@@ -1765,6 +1816,7 @@
             <argument>/app/vendor/symfony/framework-bundle/translations</argument>
             <argument>/app/vendor/symfony/twig-bundle/translations</argument>
             <argument>/app/vendor/doctrine/doctrine-bundle/translations</argument>
+            <argument>/app/vendor/symfony/ux-twig-component/translations</argument>
           </argument>
         </argument>
       </argument>
@@ -2481,10 +2533,19 @@
         <argument type="service" id="twig.extension.form"/>
       </call>
       <call method="addExtension">
+        <argument type="service" id="App\Twig\AppExtension"/>
+      </call>
+      <call method="addExtension">
         <argument type="service" id="twig.extension.debug"/>
       </call>
       <call method="addExtension">
         <argument type="service" id="doctrine.twig.doctrine_extension"/>
+      </call>
+      <call method="addExtension">
+        <argument type="service" id="ux.twig_component.twig.component_extension"/>
+      </call>
+      <call method="addExtension">
+        <argument type="service" id=".twig.extension.App\Twig\TextFilters"/>
       </call>
       <call method="addGlobal">
         <argument>app</argument>
@@ -2493,7 +2554,7 @@
       <call method="addRuntimeLoader">
         <argument type="service" id="twig.runtime_loader"/>
       </call>
-      <configurator service="twig.configurator.environment" method="configure"/>
+      <configurator service="ux.twig_component.twig.environment_configurator" method="configure"/>
     </service>
     <service id="twig.app_variable" class="Symfony\Bridge\Twig\AppVariable">
       <call method="setEnvironment">
@@ -2545,6 +2606,14 @@
       <call method="addPath">
         <argument>/app/vendor/doctrine/doctrine-bundle/templates</argument>
         <argument>!Doctrine</argument>
+      </call>
+      <call method="addPath">
+        <argument>/app/vendor/symfony/ux-twig-component/templates</argument>
+        <argument>TwigComponent</argument>
+      </call>
+      <call method="addPath">
+        <argument>/app/vendor/symfony/ux-twig-component/templates</argument>
+        <argument>!TwigComponent</argument>
       </call>
       <call method="addPath">
         <argument>/app/templates</argument>
@@ -2605,16 +2674,8 @@
       <tag name="translation.extractor" alias="twig"/>
       <argument type="service" id="twig"/>
     </service>
-    <service id="twig.configurator.environment" class="Symfony\Bundle\TwigBundle\DependencyInjection\Configurator\EnvironmentConfigurator">
-      <argument>F j, Y H:i</argument>
-      <argument>%d days</argument>
-      <argument>null</argument>
-      <argument>0</argument>
-      <argument>.</argument>
-      <argument>,</argument>
-    </service>
     <service id="twig.runtime_loader" class="Twig\RuntimeLoader\ContainerRuntimeLoader">
-      <argument type="service" id=".service_locator.1WQtGWq"/>
+      <argument type="service" id=".service_locator.SUqOVeL"/>
     </service>
     <service id="twig.error_renderer.html" class="Symfony\Bridge\Twig\ErrorRenderer\TwigErrorRenderer">
       <argument type="service" id="twig"/>
@@ -3158,6 +3219,104 @@
       <argument type="service" id="doctrine.dbal.default_connection.event_manager"/>
       <argument type="service" id=".doctrine.orm.default_metadata_driver"/>
     </service>
+    <service id="ux.twig_component.component_template_finder" class="Symfony\UX\TwigComponent\ComponentTemplateFinder">
+      <argument type="service" id="twig.loader.native_filesystem"/>
+      <argument>components/</argument>
+    </service>
+    <service id="ux.twig_component.component_factory" class="Symfony\UX\TwigComponent\ComponentFactory">
+      <tag name="kernel.reset" method="reset"/>
+      <argument type="service" id="ux.twig_component.component_template_finder"/>
+      <argument type="service" id=".service_locator.fV3wq91"/>
+      <argument type="service" id="property_accessor"/>
+      <argument type="service" id="event_dispatcher"/>
+      <argument type="collection">
+        <argument key="Alert" type="collection">
+          <argument key="expose_public_props">true</argument>
+          <argument key="attributes_var">attributes</argument>
+          <argument key="key">Alert</argument>
+          <argument key="service_id">App\Twig\Components\Alert</argument>
+          <argument key="class">App\Twig\Components\Alert</argument>
+          <argument key="template">components/Alert.html.twig</argument>
+          <argument key="pre_mount" type="collection"/>
+          <argument key="mount" type="collection"/>
+          <argument key="post_mount" type="collection"/>
+        </argument>
+      </argument>
+      <argument type="collection">
+        <argument key="App\Twig\Components\Alert">Alert</argument>
+      </argument>
+      <argument type="service" id="twig"/>
+    </service>
+    <service id="ux.twig_component.component_stack" class="Symfony\UX\TwigComponent\ComponentStack"/>
+    <service id="ux.twig_component.component_properties" class="Symfony\UX\TwigComponent\ComponentProperties">
+      <argument type="service" id="property_accessor"/>
+      <argument type="collection">
+        <argument key="App\Twig\Components\Alert">null</argument>
+      </argument>
+      <argument type="service" id="cache.ux.twig_component" on-invalid="ignore"/>
+    </service>
+    <service id="ux.twig_component.component_renderer" class="Symfony\UX\TwigComponent\ComponentRenderer">
+      <tag name="kernel.reset" method="reset"/>
+      <argument type="service" id="twig"/>
+      <argument type="service" id="event_dispatcher"/>
+      <argument type="service" id="ux.twig_component.component_factory"/>
+      <argument type="service" id="ux.twig_component.component_properties"/>
+      <argument type="service" id="ux.twig_component.component_stack"/>
+    </service>
+    <service id="ux.twig_component.twig.component_extension" class="Symfony\UX\TwigComponent\Twig\ComponentExtension">
+      <tag name="twig.extension"/>
+    </service>
+    <service id="ux.twig_component.twig.component_runtime" class="Symfony\UX\TwigComponent\Twig\ComponentRuntime">
+      <tag name="twig.runtime"/>
+      <argument type="service" id="ux.twig_component.component_renderer"/>
+      <argument type="service" id=".service_locator.dpiLQ5O"/>
+    </service>
+    <service id="ux.twig_component.twig.lexer" class="Symfony\UX\TwigComponent\Twig\ComponentLexer"/>
+    <service id="ux.twig_component.twig.environment_configurator" class="Symfony\UX\TwigComponent\Twig\TwigEnvironmentConfigurator">
+      <tag name="container.decorator" id="twig.configurator.environment" inner="ux.twig_component.twig.environment_configurator.inner"/>
+      <argument type="service" id="ux.twig_component.twig.environment_configurator.inner"/>
+    </service>
+    <service id="ux.twig_component.command.debug" class="Symfony\UX\TwigComponent\Command\TwigComponentDebugCommand">
+      <tag name="console.command"/>
+      <tag name="container.no_preload"/>
+      <argument>%twig.default_path%</argument>
+      <argument type="service" id="ux.twig_component.component_factory"/>
+      <argument type="service" id="twig"/>
+      <argument type="collection">
+        <argument key="App\Twig\Components\Alert">Alert</argument>
+      </argument>
+      <argument>components/</argument>
+      <call method="setName">
+        <argument>debug:twig-component</argument>
+      </call>
+      <call method="setDescription">
+        <argument>Display components and them usages for an application</argument>
+      </call>
+    </service>
+    <service id="ux.twig_component.component_logger_listener" class="Symfony\UX\TwigComponent\EventListener\TwigComponentLoggerListener">
+      <tag name="kernel.event_subscriber"/>
+    </service>
+    <service id="ux.twig_component.data_collector" class="Symfony\UX\TwigComponent\DataCollector\TwigComponentDataCollector">
+      <tag name="data_collector" template="@TwigComponent/Collector/twig_component.html.twig" id="twig_component" priority="256"/>
+      <argument type="service" id="ux.twig_component.component_logger_listener"/>
+      <argument type="service" id="twig"/>
+      <argument>true</argument>
+    </service>
+    <service id="cache.ux.twig_component" class="Symfony\Component\Cache\Adapter\AdapterInterface">
+      <tag name="cache.pool" pruneable="false"/>
+      <tag name="kernel.reset" method="reset"/>
+      <argument>VDwc0ph7qE</argument>
+      <argument>0</argument>
+      <argument>%container.build_id%</argument>
+      <argument>/app/var/cache/dev/pools/system</argument>
+      <argument type="service" id="logger" on-invalid="ignore"/>
+      <factory class="Symfony\Component\Cache\Adapter\AbstractAdapter" method="createSystemCache"/>
+    </service>
+    <service id="ux.twig_component.cache_warmer" class="Symfony\UX\TwigComponent\CacheWarmer\TwigComponentCacheWarmer">
+      <tag name="kernel.cache_warmer"/>
+      <tag name="container.service_subscriber" id="ux.twig_component.component_properties"/>
+      <argument type="service" id=".service_locator.eB5.jjc.ux.twig_component.cache_warmer"/>
+    </service>
     <service id=".instanceof.Symfony\Contracts\Service\ServiceSubscriberInterface.0.App\Controller\Admin\DashboardController" class="App\Controller\Admin\DashboardController" autowire="true" abstract="true"/>
     <service id=".instanceof.Symfony\Bundle\FrameworkBundle\Controller\AbstractController.0.App\Controller\Admin\DashboardController" class="App\Controller\Admin\DashboardController" autowire="true" abstract="true"/>
     <service id=".instanceof.App\Controller\Admin\DashboardController.0.App\Controller\Admin\DashboardController" class="App\Controller\Admin\DashboardController" autowire="true" abstract="true"/>
@@ -3180,6 +3339,12 @@
     <service id=".abstract.instanceof.App\Form\ProductType" class="App\Form\ProductType" autowire="true" autoconfigure="true" abstract="true"/>
     <service id=".instanceof.Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepositoryInterface.0.App\Repository\ProductRepository" class="App\Repository\ProductRepository" autowire="true" abstract="true"/>
     <service id=".abstract.instanceof.App\Repository\ProductRepository" class="App\Repository\ProductRepository" autowire="true" autoconfigure="true" abstract="true"/>
+    <service id=".instanceof.Twig\Extension\ExtensionInterface.0.App\Twig\AppExtension" class="App\Twig\AppExtension" autowire="true" abstract="true"/>
+    <service id=".abstract.instanceof.App\Twig\AppExtension" class="App\Twig\AppExtension" autowire="true" autoconfigure="true" abstract="true"/>
+    <service id=".instanceof.App\Twig\Components\Alert.0.App\Twig\Components\Alert" class="App\Twig\Components\Alert" autowire="true" abstract="true"/>
+    <service id=".abstract.instanceof.App\Twig\Components\Alert" class="App\Twig\Components\Alert" autowire="true" autoconfigure="true" abstract="true"/>
+    <service id=".instanceof.App\Twig\TextFilters.0.App\Twig\TextFilters" class="App\Twig\TextFilters" autowire="true" abstract="true"/>
+    <service id=".abstract.instanceof.App\Twig\TextFilters" class="App\Twig\TextFilters" autowire="true" autoconfigure="true" abstract="true"/>
     <service id=".service_locator.ryAvHi4" class="Symfony\Component\DependencyInjection\ServiceLocator">
       <tag name="container.service_locator"/>
       <argument type="collection">
@@ -3267,6 +3432,10 @@
         <argument key="Symfony\Bridge\Doctrine\Form\Type\EntityType" type="service_closure" id="form.type.entity"/>
       </argument>
     </service>
+    <service id=".twig.extension.App\Twig\TextFilters" class="Twig\Extension\AttributeExtension">
+      <tag name="twig.extension"/>
+      <argument>App\Twig\TextFilters</argument>
+    </service>
     <service id=".service_locator.n98meg9" class="Symfony\Component\DependencyInjection\ServiceLocator">
       <tag name="container.service_locator"/>
       <argument type="collection">
@@ -3315,6 +3484,12 @@
       <call method="setConnectionName">
         <argument>default</argument>
       </call>
+    </service>
+    <service id=".service_locator.fV3wq91" class="Symfony\Component\DependencyInjection\ServiceLocator">
+      <tag name="container.service_locator"/>
+      <argument type="collection">
+        <argument key="Alert" type="service_closure" id="App\Twig\Components\Alert"/>
+      </argument>
     </service>
     <service id="logger" class="Symfony\Component\HttpKernel\Log\Logger">
       <tag name="kernel.reset" method="clear" on_invalid="ignore"/>
@@ -3429,6 +3604,18 @@
       <argument type="service" id="service_container"/>
       <factory service=".service_locator.3DrAUl_" method="withContext"/>
     </service>
+    <service id=".service_locator.eB5.jjc" class="Symfony\Component\DependencyInjection\ServiceLocator">
+      <tag name="container.service_locator"/>
+      <argument type="collection">
+        <argument key="ux.twig_component.component_properties" type="service_closure" id="ux.twig_component.component_properties"/>
+      </argument>
+    </service>
+    <service id=".service_locator.eB5.jjc.ux.twig_component.cache_warmer" class="Symfony\Component\DependencyInjection\ServiceLocator">
+      <tag name="container.service_locator_context" id="ux.twig_component.cache_warmer"/>
+      <argument>ux.twig_component.cache_warmer</argument>
+      <argument type="service" id="service_container"/>
+      <factory service=".service_locator.eB5.jjc" method="withContext"/>
+    </service>
     <service id=".service_locator.Kud8kBY" class="Symfony\Component\DependencyInjection\ServiceLocator">
       <tag name="container.service_locator"/>
       <argument type="collection">
@@ -3495,6 +3682,14 @@
       <argument type="collection">
         <argument key="default" type="service_closure" id=".doctrine.orm.default_metadata_driver"/>
       </argument>
+    </service>
+    <service id="ux.twig_component.twig.environment_configurator.inner" class="Symfony\Bundle\TwigBundle\DependencyInjection\Configurator\EnvironmentConfigurator">
+      <argument>F j, Y H:i</argument>
+      <argument>%d days</argument>
+      <argument>null</argument>
+      <argument>0</argument>
+      <argument>.</argument>
+      <argument>,</argument>
     </service>
     <service id=".doctrine.orm.default_metadata_driver.inner" class="Doctrine\Persistence\Mapping\Driver\MappingDriverChain">
       <call method="addDriver">
@@ -3757,9 +3952,16 @@
       <argument>false</argument>
       <argument type="service_closure" id="twig.command.lint"/>
     </service>
+    <service id=".ux.twig_component.command.debug.lazy" class="Symfony\Component\Console\Command\LazyCommand">
+      <argument>debug:twig-component</argument>
+      <argument type="collection"/>
+      <argument>Display components and them usages for an application</argument>
+      <argument>false</argument>
+      <argument type="service_closure" id="ux.twig_component.command.debug"/>
+    </service>
     <service id="console.command_loader" class="Symfony\Component\Console\CommandLoader\ContainerCommandLoader" public="true">
       <tag name="container.no_preload"/>
-      <argument type="service" id=".service_locator.OuZVDGV"/>
+      <argument type="service" id=".service_locator.WCvBcXa"/>
       <argument type="collection">
         <argument key="about">console.command.about</argument>
         <argument key="assets:install">console.command.assets_install</argument>
@@ -3815,9 +4017,10 @@
         <argument key="doctrine:schema:validate">doctrine.schema_validate_command</argument>
         <argument key="doctrine:debug:event-manager">doctrine.event_manager_debug_command</argument>
         <argument key="doctrine:debug:entity-listeners">doctrine.entity_listeners_debug_command</argument>
+        <argument key="debug:twig-component">ux.twig_component.command.debug</argument>
       </argument>
     </service>
-    <service id=".service_locator.OuZVDGV" class="Symfony\Component\DependencyInjection\ServiceLocator">
+    <service id=".service_locator.WCvBcXa" class="Symfony\Component\DependencyInjection\ServiceLocator">
       <tag name="container.service_locator"/>
       <argument type="collection">
         <argument key="console.command.about" type="service_closure" id=".console.command.about.lazy"/>
@@ -3874,13 +4077,15 @@
         <argument key="doctrine.schema_validate_command" type="service_closure" id="doctrine.schema_validate_command"/>
         <argument key="doctrine.event_manager_debug_command" type="service_closure" id="doctrine.event_manager_debug_command"/>
         <argument key="doctrine.entity_listeners_debug_command" type="service_closure" id="doctrine.entity_listeners_debug_command"/>
+        <argument key="ux.twig_component.command.debug" type="service_closure" id=".ux.twig_component.command.debug.lazy"/>
       </argument>
     </service>
-    <service id=".service_locator.1WQtGWq" class="Symfony\Component\DependencyInjection\ServiceLocator">
+    <service id=".service_locator.SUqOVeL" class="Symfony\Component\DependencyInjection\ServiceLocator">
       <tag name="container.service_locator"/>
       <argument type="collection">
         <argument key="Symfony\Bridge\Twig\Extension\HttpKernelRuntime" type="service_closure" id="twig.runtime.httpkernel"/>
         <argument key="Symfony\Component\Form\FormRenderer" type="service_closure" id="twig.form.renderer"/>
+        <argument key="Symfony\UX\TwigComponent\Twig\ComponentRuntime" type="service_closure" id="ux.twig_component.twig.component_runtime"/>
       </argument>
     </service>
     <service id="app.mailer" alias="App\Service\Mailer" public="true"/>
@@ -3966,6 +4171,10 @@
     <service id=".Doctrine\ORM\EntityManagerInterface $default" alias="doctrine.orm.default_entity_manager"/>
     <service id="Doctrine\ORM\EntityManagerInterface $defaultEntityManager" alias="doctrine.orm.default_entity_manager"/>
     <service id="doctrine.orm.default_entity_manager.event_manager" alias="doctrine.dbal.default_connection.event_manager"/>
+    <service id="Symfony\UX\TwigComponent\ComponentRendererInterface" alias="ux.twig_component.component_renderer"/>
+    <service id="console.command.stimulus_component_debug" alias="ux.twig_component.command.debug">
+      <deprecated package="symfony/ux-twig-component" version="2.13">%alias_id%</deprecated>
+    </service>
     <service id="container.env_var_processors_locator" alias=".service_locator.ryAvHi4" public="true"/>
     <service id="twig.loader.filesystem" alias="twig.loader.native_filesystem"/>
     <service id="argument_resolver.controller_locator" alias=".service_locator.yGtf4yQ"/>
@@ -3973,6 +4182,7 @@
     <service id="doctrine.id_generator_locator" alias=".service_locator.W55Po6X"/>
     <service id="Psr\Log\LoggerInterface" alias="logger"/>
     <service id="twig.error_renderer.html.inner" alias="error_handler.error_renderer.html"/>
+    <service id="twig.configurator.environment" alias="ux.twig_component.twig.environment_configurator"/>
     <service id="doctrine.orm.default_metadata_driver" alias=".doctrine.orm.default_metadata_driver"/>
     <service id=".service_locator.c0wzfI4" alias=".service_locator.1vYpZ1B"/>
     <service id=".service_locator.vm4n3Kn" alias=".service_locator.wLbnEgs"/>

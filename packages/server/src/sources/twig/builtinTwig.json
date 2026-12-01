@@ -1,0 +1,211 @@
+{
+  "filters": {
+    "abs": [],
+    "batch": [
+      "size",
+      "fill = null",
+      "preserveKeys = true"
+    ],
+    "capitalize": [
+      "string"
+    ],
+    "column": [
+      "array",
+      "name",
+      "index = null"
+    ],
+    "convert_encoding": [
+      "to",
+      "from"
+    ],
+    "date": [
+      "format = null",
+      "timezone = null"
+    ],
+    "date_modify": [
+      "modifier"
+    ],
+    "default": [
+      "default = \"\""
+    ],
+    "e": [
+      "strategy = \"html\"",
+      "charset = null",
+      "autoescape = false"
+    ],
+    "escape": [
+      "strategy = \"html\"",
+      "charset = null",
+      "autoescape = false"
+    ],
+    "filter": [
+      "array",
+      "arrow"
+    ],
+    "find": [
+      "array",
+      "arrow"
+    ],
+    "first": [
+      "item"
+    ],
+    "format": [
+      "values"
+    ],
+    "invoke": [
+      "arguments"
+    ],
+    "join": [
+      "glue = \"\"",
+      "and = null"
+    ],
+    "json_encode": [
+      "flags = 0",
+      "depth = 512"
+    ],
+    "keys": [],
+    "last": [
+      "item"
+    ],
+    "length": [
+      "thing"
+    ],
+    "lower": [
+      "string"
+    ],
+    "map": [
+      "array",
+      "arrow"
+    ],
+    "merge": [],
+    "nl2br": [],
+    "number_format": [
+      "decimal = null",
+      "decimalPoint = null",
+      "thousandSep = null"
+    ],
+    "raw": null,
+    "reduce": [
+      "array",
+      "arrow",
+      "initial = null"
+    ],
+    "replace": [
+      "from"
+    ],
+    "reverse": [
+      "item",
+      "preserveKeys = false"
+    ],
+    "round": [
+      "precision = 0",
+      "method = \"common\""
+    ],
+    "shuffle": [
+      "item"
+    ],
+    "slice": [
+      "item",
+      "start",
+      "length = null",
+      "preserveKeys = false"
+    ],
+    "sort": [
+      "array",
+      "arrow = null"
+    ],
+    "spaceless": [],
+    "split": [
+      "value",
+      "delimiter",
+      "limit = null"
+    ],
+    "striptags": [
+      "allowable_tags = null"
+    ],
+    "title": [
+      "string"
+    ],
+    "trim": [
+      "characterMask = null",
+      "side = \"both\""
+    ],
+    "upper": [
+      "string"
+    ],
+    "url_encode": []
+  },
+  "functions": {
+    "attribute": null,
+    "block": null,
+    "constant": [
+      "constant",
+      "object = null",
+      "checkDefined = false"
+    ],
+    "cycle": [
+      "values",
+      "position"
+    ],
+    "date": [
+      "date = null",
+      "timezone = null"
+    ],
+    "enum": [
+      "enum"
+    ],
+    "enum_cases": [
+      "enum"
+    ],
+    "include": [
+      "template",
+      "variables = []",
+      "withContext = true",
+      "ignoreMissing = false",
+      "sandboxed = false"
+    ],
+    "include_only": [
+      "template",
+      "variables = []",
+      "ignoreMissing = false"
+    ],
+    "max": [
+      "value",
+      "values"
+    ],
+    "min": [
+      "value",
+      "values"
+    ],
+    "parent": null,
+    "random": [
+      "charset",
+      "values = null",
+      "max = null"
+    ],
+    "range": [
+      "start",
+      "end",
+      "step = 1"
+    ],
+    "source": [
+      "name",
+      "ignoreMissing = false"
+    ]
+  },
+  "tests": {
+    "constant": null,
+    "defined": null,
+    "divisible by": null,
+    "empty": null,
+    "even": null,
+    "iterable": null,
+    "mapping": null,
+    "none": null,
+    "null": null,
+    "odd": null,
+    "same as": null,
+    "sequence": null,
+    "true": null
+  }
+}
