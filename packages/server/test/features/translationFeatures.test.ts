@@ -12,7 +12,7 @@ import {
   translationReferenceAt,
 } from '../../src/features/translationReferences';
 import { TranslationIndex } from '../../src/index/translationIndex';
-import { pathToUri } from '../../src/project/uri';
+import { pathToUri, uriToPath } from '../../src/project/uri';
 import { readTranslationConfig } from '../../src/sources/translations/translationConfig';
 import { discoverTranslationDirs, loadCatalogueFiles } from '../../src/sources/translations/translationFiles';
 import { doc, fixtureRoot, fixtureVendor, testParsers, withCursor } from '../helpers';
@@ -174,7 +174,8 @@ describe('définition', () => {
     const { d, position } = await at(fileName, code);
     return translationDefinition(ctx, d, position);
   }
-  const rel = (uri: string) => path.relative(fixtureRoot, decodeURIComponent(uri).replace(/^file:\/\/\/?/, '')).replaceAll('\\', '/');
+  // uriToPath : `file:///home/…` (Linux) comme `file:///e%3A/…` (Windows).
+  const rel = (uri: string) => path.relative(fixtureRoot, uriToPath(uri)).replaceAll('\\', '/');
 
   it('clé : une cible par locale, la locale par défaut d’abord', async () => {
     const links = (await define(TWIG, "{{ 'home.ti|tle'|trans }}"))!;
