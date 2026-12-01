@@ -36,15 +36,20 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { runConsole } from './console/executor';
+import { assetCompletion, assetDefinition } from './features/assets';
 import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
 import { doctrineDiagnostics } from './features/doctrineDiagnostics';
 import { doctrineCompletion } from './features/doctrineCompletion';
 import { doctrineDefinition } from './features/doctrineDefinition';
+import { envCompletion, envDefinition } from './features/envVariables';
+import { eventCompletion, eventDefinition } from './features/events';
 import type { DoctrineContext } from './features/doctrineReferences';
 import { formCompletion } from './features/formCompletion';
 import { formDefinition } from './features/formDefinition';
 import type { FormContext } from './features/formReferences';
+import { roleCompletion, roleDefinition } from './features/securityRoles';
+import type { SymfonyContext } from './features/symfonyContext';
 import { routeCompletion } from './features/routeCompletion';
 import { routeDefinition } from './features/routeDefinition';
 import { routeDiagnostics } from './features/routeDiagnostics';
@@ -350,6 +355,20 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
   await indexTranslations(project);
   await indexEntities(project);
   await indexTwig(project);
+  await indexContexts(project);
+}
+
+/** Rôles (security.yaml, voters), événements (conteneur, classes *Events) ; .env et assets sont lus à la demande. */
+async function indexContexts(project: ProjectState): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildContexts(parsers);
+    if (!stats) return;
+    const builtin = stats.builtinEvents ? ' (event classes from the embedded table, no vendor/)' : '';
+    connection.console.info(`Security roles and events indexed: ${stats.roles} roles, ${stats.events} events${builtin} in ${stats.durationMs} ms — ${project.root}`);
+  } catch (err) {
+    connection.console.error(`Role and event indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
 }
 
 /** Filtres, fonctions et tests Twig (cœur, extensions du conteneur, src/), globales et composants UX. */
@@ -524,6 +543,12 @@ function twigContextFor(doc: ParsedDocument): TwigContext | undefined {
   };
 }
 
+function symfonyContextFor(doc: ParsedDocument): SymfonyContext | undefined {
+  const project = projectFor(doc.path);
+  if (!project || !state.parsers) return undefined;
+  return project.symfonyContext(state.parsers);
+}
+
 function referenceContext(project: ProjectState, parsers: Parsers): ReferenceContext {
   return {
     parsers,
@@ -676,6 +701,13 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       fileUpdates.push(project.updateTwigFile(state.parsers, file, kind).catch(() => false));
     }
 
+    const contexts = project.contextImpact(file);
+    if (contexts === 'rebuild') {
+      debounce(`contexts:${project.root}`, 300, () => void track(project, indexContexts(project)));
+    } else if (contexts === 'file' && state.parsers) {
+      fileUpdates.push(project.updateContextFile(state.parsers, file, kind).catch(() => false));
+    }
+
     if (state.parsers && project.usagesReady && !open.has(file)) {
       usageUpdates.push(project.updateUsageFile(state.parsers, file, kind).catch(() => false));
     }
@@ -750,7 +782,19 @@ function withTwig<T>(fn: (ctx: TwigContext, doc: ParsedDocument, position: Posit
   };
 }
 
+function withSymfony<T>(fn: (ctx: SymfonyContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const ctx = symfonyContextFor(doc);
+    return ctx ? fn(ctx, doc, position) : null;
+  };
+}
+
+// Jalon 10 en tête : `%env(…)%` passe avant les `%paramètres%`, asset('…') et is_granted('…') avant Twig.
 const completionProviders: Array<Provider<CompletionItem[]>> = [
+  withSymfony(envCompletion),
+  withSymfony(roleCompletion),
+  withSymfony(eventCompletion),
+  withSymfony(assetCompletion),
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
   withRoutes(routeParameterCompletion),
@@ -761,6 +805,10 @@ const completionProviders: Array<Provider<CompletionItem[]>> = [
   withTwig(twigCompletion),
 ];
 const definitionProviders: Array<Provider<LocationLink[]>> = [
+  withSymfony(envDefinition),
+  withSymfony(roleDefinition),
+  withSymfony(eventDefinition),
+  withSymfony(assetDefinition),
   withTemplates(templateDefinition),
   withRoutes(routeDefinition),
   withServices(serviceDefinition),

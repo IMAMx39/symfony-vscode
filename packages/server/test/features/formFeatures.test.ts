@@ -124,3 +124,65 @@ describe('définition', () => {
     expect(links[0]!.targetRange.start.line).toBe(14);
   });
 });
+
+describe('noms de champs d’après data_class (jalon 10)', () => {
+  function formType(buildForm: string, defaults = "$resolver->setDefaults(['data_class' => Product::class]);"): string {
+    return [
+      '<?php',
+      'namespace App\\Form;',
+      'use App\\Entity\\Product;',
+      'use Symfony\\Component\\Form\\AbstractType;',
+      'use Symfony\\Component\\Form\\Extension\\Core\\Type\\TextType;',
+      'final class XType extends AbstractType',
+      '{',
+      '    public function buildForm(FormBuilderInterface $builder, array $options): void',
+      '    {',
+      `        ${buildForm}`,
+      '    }',
+      '    public function configureOptions(OptionsResolver $resolver): void',
+      '    {',
+      `        ${defaults}`,
+      '    }',
+      '}',
+    ].join('\n');
+  }
+
+  async function fields(code: string): Promise<string[] | null> {
+    const { text, position } = withCursor(code);
+    const items = await formCompletion(ctx, await doc('src/Form/XType.php', text), position);
+    return items ? items.map((i) => i.label as string) : null;
+  }
+
+  it('propriétés de l’entité (traits compris), sans les champs déjà ajoutés', async () => {
+    expect(await fields(formType("$builder->add('name')->add('|');"))).toEqual(['category', 'createdAt', 'description', 'id', 'notMapped', 'price', 'updatedAt']);
+    expect(await fields(formType("$builder->add('|', TextType::class, ['required' => false]);"))).toContain('name');
+  });
+
+  it('DTO : propriétés (toutes visibilités), paramètres promus ; setDefault()', async () => {
+    const expected = ['email', 'message', 'newsletter', 'subject'];
+    expect(await fields(formType("$builder->add('|');", "$resolver->setDefaults(['data_class' => ContactData::class]);"))).toEqual(expected);
+    expect(await fields(formType("$builder->add('|');", "$resolver->setDefault('data_class', ContactData::class);"))).toEqual(expected);
+  });
+
+  it('rien sans data_class lisible', async () => {
+    expect(await fields(formType("$builder->add('|');", "$resolver->setDefaults(['csrf_protection' => false]);"))).toBeNull();
+    expect(await fields(formType("$builder->add('|');", "$resolver->setDefaults(['data_class' => Unknown::class]);"))).toBeNull();
+    expect(await fields(formType("$builder->add('x', '|');"))).toBeNull();
+  });
+
+  it('définition : champ → propriété', async () => {
+    const define = async (code: string) => {
+      const { text, position } = withCursor(code);
+      return (await formDefinition(ctx, await doc('src/Form/XType.php', text), position))?.map((l) => [
+        decodeURIComponent(l.targetUri).replace(/^.*\/src\//, 'src/'),
+        l.targetSelectionRange.start.line,
+        l.targetSelectionRange.start.character,
+      ]);
+    };
+    const contact = "$resolver->setDefaults(['data_class' => ContactData::class]);";
+    expect(await define(formType("$builder->add('subj|ect');", contact))).toEqual([['src/Form/ContactData.php', 7, 18]]);
+    expect(await define(formType("$builder->add('news|letter');", contact))).toEqual([['src/Form/ContactData.php', 10, 44]]);
+    expect(await define(formType("$builder->add('created|At');"))).toEqual([['src/Entity/TimestampableTrait.php', expect.any(Number), expect.any(Number)]]);
+    expect(await define(formType("$builder->add('no|pe');", contact))).toBeUndefined();
+  });
+});

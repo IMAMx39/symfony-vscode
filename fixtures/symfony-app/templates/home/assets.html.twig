@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+    <img src="{{ asset('images/logo.svg') }}" alt="">
+    <img src="{{ asset('images/banner.svg') }}" alt="">
+    <div {{ stimulus_controller('hello') }}>
+        <input data-hello-target="name">
+        <button {{ stimulus_action('hello', 'greet') }}>Saluer</button>
+    </div>
+    <ul data-controller="admin--user-list"></ul>
+    {% if is_granted('ROLE_ADMIN') %}
+        <a href="{{ path('admin_dashboard') }}">Administration</a>
+    {% endif %}
+{% endblock %}

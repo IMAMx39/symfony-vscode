@@ -1,0 +1,82 @@
+{
+  "console.command": {
+    "constant": "Symfony\\Component\\Console\\ConsoleEvents::COMMAND",
+    "eventClass": "Symfony\\Component\\Console\\Event\\ConsoleCommandEvent"
+  },
+  "console.error": {
+    "constant": "Symfony\\Component\\Console\\ConsoleEvents::ERROR",
+    "eventClass": "Symfony\\Component\\Console\\Event\\ConsoleErrorEvent"
+  },
+  "console.signal": {
+    "constant": "Symfony\\Component\\Console\\ConsoleEvents::SIGNAL",
+    "eventClass": "Symfony\\Component\\Console\\Event\\ConsoleSignalEvent"
+  },
+  "console.terminate": {
+    "constant": "Symfony\\Component\\Console\\ConsoleEvents::TERMINATE",
+    "eventClass": "Symfony\\Component\\Console\\Event\\ConsoleTerminateEvent"
+  },
+  "form.post_set_data": {
+    "constant": "Symfony\\Component\\Form\\FormEvents::POST_SET_DATA",
+    "eventClass": "Symfony\\Component\\Form\\Event\\PostSetDataEvent"
+  },
+  "form.post_submit": {
+    "constant": "Symfony\\Component\\Form\\FormEvents::POST_SUBMIT",
+    "eventClass": "Symfony\\Component\\Form\\Event\\PostSubmitEvent"
+  },
+  "form.pre_set_data": {
+    "constant": "Symfony\\Component\\Form\\FormEvents::PRE_SET_DATA",
+    "eventClass": "Symfony\\Component\\Form\\Event\\PreSetDataEvent"
+  },
+  "form.pre_submit": {
+    "constant": "Symfony\\Component\\Form\\FormEvents::PRE_SUBMIT",
+    "eventClass": "Symfony\\Component\\Form\\Event\\PreSubmitEvent"
+  },
+  "form.submit": {
+    "constant": "Symfony\\Component\\Form\\FormEvents::SUBMIT",
+    "eventClass": "Symfony\\Component\\Form\\Event\\SubmitEvent"
+  },
+  "kernel.controller": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::CONTROLLER",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\ControllerEvent"
+  },
+  "kernel.controller_arguments": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::CONTROLLER_ARGUMENTS",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\ControllerArgumentsEvent"
+  },
+  "kernel.exception": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::EXCEPTION",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\ExceptionEvent"
+  },
+  "kernel.finish_request": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::FINISH_REQUEST",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\FinishRequestEvent"
+  },
+  "kernel.request": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::REQUEST",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\RequestEvent"
+  },
+  "kernel.response": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::RESPONSE",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\ResponseEvent"
+  },
+  "kernel.terminate": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::TERMINATE",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\TerminateEvent"
+  },
+  "kernel.view": {
+    "constant": "Symfony\\Component\\HttpKernel\\KernelEvents::VIEW",
+    "eventClass": "Symfony\\Component\\HttpKernel\\Event\\ViewEvent"
+  },
+  "security.authentication.success": {
+    "constant": "Symfony\\Component\\Security\\Core\\AuthenticationEvents::AUTHENTICATION_SUCCESS",
+    "eventClass": "Symfony\\Component\\Security\\Core\\Event\\AuthenticationSuccessEvent"
+  },
+  "security.interactive_login": {
+    "constant": "Symfony\\Component\\Security\\Http\\SecurityEvents::INTERACTIVE_LOGIN",
+    "eventClass": "Symfony\\Component\\Security\\Http\\Event\\InteractiveLoginEvent"
+  },
+  "security.switch_user": {
+    "constant": "Symfony\\Component\\Security\\Http\\SecurityEvents::SWITCH_USER",
+    "eventClass": "Symfony\\Component\\Security\\Http\\Event\\SwitchUserEvent"
+  }
+}

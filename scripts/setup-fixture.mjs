@@ -117,4 +117,42 @@ mkdirSync(path.dirname(builtinTwigFile), { recursive: true });
 writeFileSync(builtinTwigFile, JSON.stringify(builtinTwig, null, 2) + '\n');
 console.log(`Table de repli : fonctions, filtres et tests du cœur de Twig → ${path.relative(repo, builtinTwigFile)}`);
 
+// Table de repli embarquée (projets sans vendor/) : événements des classes *Events connues
+// (constante et classe d'événement de l'annotation @Event). Même liste que KNOWN_EVENT_CLASSES
+// (packages/server/src/sources/events/events.ts) ; les classes absentes de la fixture sont ignorées.
+const eventClasses = [
+  'Symfony\\Component\\HttpKernel\\KernelEvents',
+  'Symfony\\Component\\Console\\ConsoleEvents',
+  'Symfony\\Component\\Form\\FormEvents',
+  'Symfony\\Component\\Security\\Http\\SecurityEvents',
+  'Symfony\\Component\\Security\\Core\\AuthenticationEvents',
+  'Symfony\\Component\\Workflow\\WorkflowEvents',
+];
+const builtinEvents = JSON.parse(
+  run(
+    'php',
+    [
+      '-r',
+      `require 'vendor/autoload.php';
+$out = [];
+foreach (json_decode($argv[1], true) as $class) {
+    if (!class_exists($class)) continue;
+    foreach ((new ReflectionClass($class))->getReflectionConstants() as $c) {
+        if (!is_string($c->getValue())) continue;
+        preg_match('/@Event\\\\("\\\\\\\\?([^"]+)"\\\\)/', (string) $c->getDocComment(), $m);
+        $out[$c->getValue()] = ['constant' => $class.'::'.$c->getName(), 'eventClass' => $m[1] ?? null];
+    }
+}
+ksort($out);
+echo json_encode($out);`,
+      JSON.stringify(eventClasses),
+    ],
+    true,
+  ),
+);
+const builtinEventsFile = path.join(repo, 'packages/server/src/sources/events/builtinEvents.json');
+mkdirSync(path.dirname(builtinEventsFile), { recursive: true });
+writeFileSync(builtinEventsFile, JSON.stringify(builtinEvents, null, 2) + '\n');
+console.log(`Table de repli : ${Object.keys(builtinEvents).length} événements des classes *Events → ${path.relative(repo, builtinEventsFile)}`);
+
 console.log('Fixture prête :', fixture);

@@ -45,6 +45,7 @@ describe('TemplateIndex sur la fixture', () => {
       'components/card.html.twig',
       'home/_hero.html.twig',
       'home/about.html.twig',
+      'home/assets.html.twig',
       'home/components.html.twig',
       'home/index.html.twig',
       'macros/forms.html.twig',

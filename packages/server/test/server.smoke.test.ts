@@ -679,7 +679,7 @@ describe('serveur LSP : références inverses et CodeLens (jalon 7)', () => {
 
     const base = await openFixture(session, 'templates/base.html.twig', 'twig');
     const baseLenses = (await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: base } })) ?? [];
-    expect(baseLenses.map((l) => l.command?.title)).toEqual(['4 usages']);
+    expect(baseLenses.map((l) => l.command?.title)).toEqual(['5 usages']);
   });
 
   it('symfony.codeLens = false : aucun CodeLens', async () => {
@@ -801,6 +801,55 @@ describe('serveur LSP : Twig avancé (jalon 9)', () => {
     const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line: 2, character: 11 } });
     const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
     expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Twig/AppExtension.php']);
+  });
+});
+
+describe('serveur LSP : autres contextes Symfony (jalon 10)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('%env()%, rôles, assets, Stimulus et événements : complétion et définition', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Security roles and events indexed: \d+ roles, \d+ events/);
+    await s.waitForLog(/Indexing complete/);
+    const twig = await open(
+      s,
+      path.join(fixtureRoot, 'templates/home/smoke-contexts.html.twig'),
+      'twig',
+      "{{ asset('') }}\n{{ is_granted('') }}\n<div {{ stimulus_controller('') }}>",
+    );
+    expect(await completionLabels(s, twig, 0, 10)).toEqual(expect.arrayContaining(['images/logo.svg', 'robots.txt']));
+    expect(await completionLabels(s, twig, 1, 15)).toEqual(expect.arrayContaining(['ROLE_ADMIN', 'POST_EDIT']));
+    expect(await completionLabels(s, twig, 2, 29)).toEqual(['admin--user-list', 'hello']);
+
+    const yaml = await open(s, path.join(fixtureRoot, 'config/packages/smoke.yaml'), 'yaml', "framework:\n    secret: '%env()%'");
+    expect(await completionLabels(s, yaml, 1, 18)).toEqual(expect.arrayContaining(['APP_SECRET', 'SHOP_NAME', 'resolve:']));
+
+    const php = await open(
+      s,
+      path.join(fixtureRoot, 'src/EventListener/SmokeListener.php'),
+      'php',
+      "<?php\nclass A\n{\n    #[AsEventListener(event: 'shop.order_placed')]\n    public function on(): void {}\n}",
+    );
+    expect(await completionLabels(s, php, 3, 30)).toEqual(expect.arrayContaining(['kernel.request', 'shop.order_placed']));
+    const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri: php }, position: { line: 3, character: 35 } });
+    const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
+    expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Event/ShopEvents.php']);
   });
 });
 

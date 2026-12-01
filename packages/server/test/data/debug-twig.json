@@ -56,10 +56,21 @@
         "enum": [
             "enum"
         ],
+        "csrf_token": [
+            "tokenId"
+        ],
         "t": [
             "message",
             "parameters",
             "domain"
+        ],
+        "asset": [
+            "path",
+            "packageName"
+        ],
+        "asset_version": [
+            "path",
+            "packageName"
         ],
         "url": [
             "name",
@@ -106,9 +117,6 @@
         "form": null,
         "form_start": null,
         "form_end": null,
-        "csrf_token": [
-            "tokenId"
-        ],
         "form_parent": [
             "formView"
         ],
@@ -133,6 +141,52 @@
         "field_choices": [
             "view"
         ],
+        "importmap": [
+            "entryPoint = \"app\"",
+            "attributes = []"
+        ],
+        "logout_url": [
+            "key"
+        ],
+        "logout_path": [
+            "key"
+        ],
+        "is_granted": [
+            "role",
+            "object",
+            "field",
+            "accessDecision"
+        ],
+        "access_decision": [
+            "role",
+            "object",
+            "field"
+        ],
+        "impersonation_exit_url": [
+            "exitTo"
+        ],
+        "impersonation_exit_path": [
+            "exitTo"
+        ],
+        "impersonation_url": [
+            "identifier"
+        ],
+        "impersonation_path": [
+            "identifier"
+        ],
+        "is_granted_for_user": [
+            "user",
+            "attribute",
+            "subject",
+            "field",
+            "accessDecision"
+        ],
+        "access_decision_for_user": [
+            "user",
+            "attribute",
+            "subject",
+            "field"
+        ],
         "greeting": [
             "name"
         ],
@@ -146,8 +200,25 @@
         "cva": [
             "cva"
         ],
+        "ux_controller_link_tags": [],
         "reading_time": [
             "text"
+        ],
+        "stimulus_controller": [
+            "controllerName",
+            "controllerValues = []",
+            "controllerClasses = []",
+            "controllerOutlets = []"
+        ],
+        "stimulus_action": [
+            "controllerName",
+            "actionName = null",
+            "eventName = null",
+            "parameters = []"
+        ],
+        "stimulus_target": [
+            "controllerName",
+            "targetNames = null"
         ]
     },
     "filters": {
@@ -315,6 +386,22 @@
         ],
         "excerpt": [
             "length = 80"
+        ],
+        "stimulus_controller": [
+            "controllerName",
+            "controllerValues = []",
+            "controllerClasses = []",
+            "controllerOutlets = []"
+        ],
+        "stimulus_action": [
+            "controllerName",
+            "actionName",
+            "eventName = null",
+            "parameters = []"
+        ],
+        "stimulus_target": [
+            "controllerName",
+            "targetNames = null"
         ]
     },
     "tests": [

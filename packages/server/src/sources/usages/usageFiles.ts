@@ -46,5 +46,7 @@ export async function listUsageFiles(root: string): Promise<string[]> {
     }
   }
   await walk(root, []);
-  return files.sort();
+  // Tri sur le chemin en `/` : même ordre sous Windows et Linux (`Event/` avant `EventListener/`).
+  const key = (f: string): string => f.split(path.sep).join('/');
+  return files.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }

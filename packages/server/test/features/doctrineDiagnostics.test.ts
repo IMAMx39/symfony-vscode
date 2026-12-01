@@ -97,3 +97,17 @@ describe('diagnostic : champ Doctrine inconnu', () => {
     ).toEqual([]);
   });
 });
+
+describe('diagnostic : champ Doctrine inconnu dans createQuery() (jalon 10)', () => {
+  it('alias déclarés dans le DQL (FROM, JOIN), entité en toutes lettres ou ::class', async () => {
+    const code = inRepository(
+      "return $this->em->createQuery('SELECT p, c FROM App\\Entity\\Product p JOIN p.category c WHERE p.nom = 1 AND c.label = 2 AND p.price.amount > 0');",
+      "return $this->em->createQuery('SELECT p FROM '.Product::class.' p ORDER BY p.prix');",
+    );
+    expect((await diagnose(code)).map((d) => [d[0], d[2]])).toEqual([
+      [11, 'Champ inconnu pour l’entité Product : « nom »'],
+      [11, 'Champ inconnu pour l’entité Category : « label »'],
+      [12, 'Champ inconnu pour l’entité Product : « prix »'],
+    ]);
+  });
+});

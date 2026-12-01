@@ -21,6 +21,11 @@ import {
   readClassCallables,
 } from '../sources/twig/twigSources';
 import { readTwigConfig } from '../sources/twigConfig';
+import type { AssetCatalog, SymfonyContext } from '../features/symfonyContext';
+import { assetMapperEnabled, listAssets, listStimulusControllers } from '../sources/assets/assets';
+import { EnvIndex, envFilesSignature, loadEnvVariables } from '../sources/env/envFiles';
+import { type EventConstant, EventIndex, builtinEvents, containerEventData, parseEventConstants, readVendorEventConstants } from '../sources/events/events';
+import { type RoleDeclaration, RoleIndex, parseVoterAttributes, readSecurityRoles, roleLiterals } from '../sources/security/roles';
 import { extractUsages, loadUsageIndex, readFileUsages } from '../features/usages';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
@@ -117,6 +122,17 @@ export interface TwigBuildStats {
 /** Fichiers dont le changement impose de relire la config Twig (globales, composants). */
 const TWIG_CONFIG_FILES = ['config/packages/twig.yaml', 'config/packages/twig_component.yaml', 'composer.json', 'vendor/composer/installed.json'];
 
+export interface ContextBuildStats {
+  roles: number;
+  events: number;
+  /** Les événements des classes *Events viennent de la table embarquée (vendor/ illisible). */
+  builtinEvents: boolean;
+  durationMs: number;
+}
+
+/** Les assets (public/, assets/) ne sont pas suivis par le file watcher : relus au plus toutes les… */
+const ASSET_CACHE_MS = 3000;
+
 export interface RouteBuildStats {
   routes: number;
   complete: boolean;
@@ -153,6 +169,20 @@ export class ProjectState {
   /** Variables globales Twig : `app` et `twig.globals`. */
   twigGlobals: string[] = ['app'];
 
+  /** Rôles et attributs de sécurité. */
+  roles = RoleIndex.empty();
+  /** Événements (conteneur, classes *Events). */
+  events = EventIndex.empty();
+  contextsReady = false;
+
+  private contextGeneration = 0;
+  private securityRoles: RoleDeclaration[] = [];
+  private vendorEvents: EventConstant[] = [];
+  /** Rôles (voters, littéraux) et constantes d'événements des fichiers de src/. */
+  private sourceRoles = new Map<string, RoleDeclaration[]>();
+  private sourceEvents = new Map<string, EventConstant[]>();
+  private envCache: { signature: string; services: ServiceIndex; index: EnvIndex } | undefined;
+  private assetCache: { at: number; catalog: Promise<AssetCatalog> } | undefined;
   private templateGeneration = 0;
   private usageGeneration = 0;
   private twigGeneration = 0;
@@ -603,6 +633,120 @@ export class ProjectState {
     if (JSON.stringify([callables, classes]) === before) return false;
     this.remergeCallables();
     return true;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Variables d'environnement, rôles, événements, assets (jalon 10)
+
+  /** Relit la sécurité, les événements et les fichiers de src/. À appeler après rebuildServices. */
+  async rebuildContexts(parsers: Parsers): Promise<ContextBuildStats | undefined> {
+    const generation = ++this.contextGeneration;
+    const started = Date.now();
+    const composer = await readComposerInfo(this.root);
+    const securityRoles = await readSecurityRoles(this.root);
+    const vendorEvents = await readVendorEventConstants(parsers, composer.psr4);
+    const sourceRoles = new Map<string, RoleDeclaration[]>();
+    const sourceEvents = new Map<string, EventConstant[]>();
+    for (const file of await listSourcePhpFiles(this.root)) {
+      let text: string;
+      try {
+        text = await readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      const facts = this.parseContextFile(parsers, file, text);
+      if (facts.roles.length > 0) sourceRoles.set(file, facts.roles);
+      if (facts.events.length > 0) sourceEvents.set(file, facts.events);
+    }
+    if (generation !== this.contextGeneration) return undefined;
+    this.securityRoles = securityRoles;
+    this.vendorEvents = vendorEvents;
+    this.sourceRoles = sourceRoles;
+    this.sourceEvents = sourceEvents;
+    this.remergeContexts();
+    this.contextsReady = true;
+    return { roles: this.roles.size, events: this.events.size, builtinEvents: vendorEvents.length === 0, durationMs: Date.now() - started };
+  }
+
+  private parseContextFile(parsers: Parsers, file: string, text: string): { roles: RoleDeclaration[]; events: EventConstant[] } {
+    return {
+      roles: [...parseVoterAttributes(parsers, file, text), ...roleLiterals(file, text)],
+      events: path.basename(file).endsWith('Events.php') ? parseEventConstants(parsers, file, text) : [],
+    };
+  }
+
+  private remergeContexts(): void {
+    this.roles = RoleIndex.build([...this.securityRoles, ...[...this.sourceRoles.values()].flat()]);
+    const { listeners, aliases } = containerEventData(this.services);
+    const constants = this.vendorEvents.length > 0 ? this.vendorEvents : builtinEvents();
+    this.events = EventIndex.build({ constants: [...constants, ...[...this.sourceEvents.values()].flat()], listeners, aliases });
+  }
+
+  /** Effet d'un changement de fichier : tout relire (sécurité, composer), re-parser ce fichier, ou rien. */
+  contextImpact(file: string): 'rebuild' | 'file' | false {
+    const rel = this.rel(file);
+    if (/^config\/packages\/([^/]+\/)?security\.ya?ml$/.test(rel) || rel === 'composer.json' || rel === 'vendor/composer/installed.json') {
+      return 'rebuild';
+    }
+    return this.contextsReady && rel.startsWith('src/') && rel.endsWith('.php') ? 'file' : false;
+  }
+
+  /** Re-parse un fichier de src/ ; true si les rôles ou les événements ont changé. */
+  async updateContextFile(parsers: Parsers, file: string, change: FileChange): Promise<boolean> {
+    let text = '';
+    if (change !== 'deleted') {
+      try {
+        text = await readFile(file, 'utf8');
+      } catch {
+        text = '';
+      }
+    }
+    const facts = this.parseContextFile(parsers, file, text);
+    const before = JSON.stringify([this.sourceRoles.get(file) ?? [], this.sourceEvents.get(file) ?? []]);
+    if (facts.roles.length > 0) this.sourceRoles.set(file, facts.roles);
+    else this.sourceRoles.delete(file);
+    if (facts.events.length > 0) this.sourceEvents.set(file, facts.events);
+    else this.sourceEvents.delete(file);
+    if (JSON.stringify([facts.roles, facts.events]) === before) return false;
+    this.remergeContexts();
+    return true;
+  }
+
+  /** Variables des fichiers .env (relues s'ils ont changé) et défauts `env(NOM)` du conteneur. */
+  async envIndex(): Promise<EnvIndex> {
+    const signature = await envFilesSignature(this.root);
+    const cached = this.envCache;
+    if (cached && cached.signature === signature && cached.services === this.services) return cached.index;
+    const services = this.services;
+    const index = EnvIndex.build(await loadEnvVariables(this.root), services.parameterNames());
+    this.envCache = { signature, services, index };
+    return index;
+  }
+
+  /** Assets et contrôleurs Stimulus, relus au plus toutes les ASSET_CACHE_MS. */
+  assetCatalog(): Promise<AssetCatalog> {
+    const now = Date.now();
+    if (this.assetCache && now - this.assetCache.at < ASSET_CACHE_MS) return this.assetCache.catalog;
+    const catalog = (async () => {
+      const { installedPackages } = await readComposerInfo(this.root);
+      const assetMapper = await assetMapperEnabled(this.root, installedPackages);
+      const [files, controllers] = await Promise.all([listAssets(this.root, assetMapper), listStimulusControllers(this.root)]);
+      return { files, controllers };
+    })();
+    this.assetCache = { at: now, catalog };
+    return catalog;
+  }
+
+  /** Contexte des fonctionnalités du jalon 10 (index courants). */
+  symfonyContext(parsers: Parsers): SymfonyContext {
+    return {
+      parsers,
+      projectRoot: this.root,
+      env: () => this.envIndex(),
+      roles: this.roles,
+      events: this.events,
+      assets: () => this.assetCatalog(),
+    };
   }
 
   // -------------------------------------------------------------------------------------------

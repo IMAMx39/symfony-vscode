@@ -1,6 +1,8 @@
 // Champs d'entités Doctrine dans le PHP, partagés par la complétion et la définition :
 //   - clés des critères et du tri : $repo->findBy(['champ' => …], ['champ' => 'ASC']), findOneBy, count
 //   - DQL des QueryBuilder : ->andWhere('p.champ = :v'), ->orderBy('p.price.amount'), ->expr()->eq('c.name', …)
+//   - DQL complet : $em->createQuery('SELECT p FROM App\Entity\Product p JOIN p.category c WHERE c.name = :n'),
+//     ->setDQL('…') ; alias déclarés dans le DQL (FROM, JOIN, UPDATE, DELETE), concaténations `X::class` comprises
 // Sans analyse de types (rôle d'Intelephense), l'entité est déduite par heuristiques :
 //   $this dans un repository, ->getRepository(X::class), paramètres / propriétés typés `XRepository`,
 //   variables assignées dans la même fonction ; alias DQL déclarés dans la même fonction
@@ -24,6 +26,15 @@ export interface DoctrineContext {
   entities: EntityIndex;
   repositories: RepositoryResolver;
   projectRoot: string;
+}
+
+/** Nom d'entité en cours de frappe dans un DQL complet (`FROM App\Entity\Pro|`). */
+export interface EntityReference {
+  /** Nom complet sous le curseur (sans `\` initial, `\\` ramenés à `\`). */
+  name: string;
+  range: Range;
+  /** Chaîne "…" : les `\` du nom inséré sont doublés. */
+  escape: boolean;
 }
 
 export interface FieldReference {
@@ -187,7 +198,12 @@ async function dqlAliases(s: Scope): Promise<Map<string, string>> {
       }
     }
   }
-  // Jointures en chaîne (c rejoint depuis p, puis t depuis c…) : jusqu'au point fixe.
+  resolveJoins(s, aliases, joins);
+  return aliases;
+}
+
+/** Jointures en chaîne (c rejoint depuis p, puis t depuis c…) : jusqu'au point fixe. */
+function resolveJoins(s: Scope, aliases: Map<string, string>, joins: ReadonlyArray<{ from: string; field: string; alias: string }>): void {
   for (let changed = true; changed; ) {
     changed = false;
     for (const j of joins) {
@@ -200,7 +216,57 @@ async function dqlAliases(s: Scope): Promise<Map<string, string>> {
       }
     }
   }
+}
+
+/** Mots du DQL qui suivent une entité sans alias (`FROM X WHERE …`). */
+const DQL_KEYWORDS = new Set(['WHERE', 'JOIN', 'INNER', 'LEFT', 'ORDER', 'GROUP', 'HAVING', 'SET', 'WITH', 'INDEX', 'ON']);
+
+/** Contenu d'une chaîne PHP statique, `\\` ramenés à `\` ; undefined si interpolée. */
+function phpStringValue(node: Node): string | undefined {
+  const ref = stringNodeReference(node);
+  return ref.dynamic ? undefined : ref.name.replace(/\\\\/g, '\\');
+}
+
+/** Texte DQL d'une expression : chaînes et `X::class` concaténés ; le reste devient ` ? `. */
+function dqlText(s: Scope, node: Node | undefined): string {
+  if (!node) return '';
+  if (node.type === 'binary_expression' && node.children.some((c) => c?.type === '.')) {
+    return dqlText(s, node.childForFieldName('left') ?? undefined) + dqlText(s, node.childForFieldName('right') ?? undefined);
+  }
+  if (node.type === 'parenthesized_expression') return dqlText(s, node.namedChildren[0] ?? undefined);
+  if (node.type === 'string' || node.type === 'encapsed_string') return phpStringValue(node) ?? ' ? ';
+  if (node.type === 'class_constant_access_expression') return classReference(node, s.php, s.classFqcn) ?? ' ? ';
+  return ' ? ';
+}
+
+/** Appel createQuery() / setDQL() dont `str` compose le DQL (premier argument). */
+function dqlCall(s: Scope, str: Node): Node | undefined {
+  const call = callOfArgument(str);
+  return call && matchedCalls(s, 'doctrine-dql', call).has(call.id) ? call : undefined;
+}
+
+/** Alias → entité déclarés dans le DQL complet de l'appel. */
+function dqlTextAliases(s: Scope, call: Node): Map<string, string> {
+  const args = phpArguments(call.childForFieldName('arguments'));
+  const text = dqlText(s, argument(args, 0, 'dql'));
+  const aliases = new Map<string, string>();
+  const joins: Array<{ from: string; field: string; alias: string }> = [];
+  const declare = (target: string, alias: string): void => {
+    if (DQL_KEYWORDS.has(alias.toUpperCase())) return;
+    const path = /^(\w+)\.(\w+)$/.exec(target);
+    if (path) joins.push({ from: path[1]!, field: path[2]!, alias });
+    else aliases.set(alias, target.replace(/^\\/, ''));
+  };
+  for (const m of text.matchAll(/\b(?:FROM|UPDATE|DELETE(?!\s+FROM\b))\s+(\\?[A-Za-z_][\w\\]*)\s+(?:AS\s+)?([A-Za-z_]\w*)/gi)) declare(m[1]!, m[2]!);
+  for (const m of text.matchAll(/\bJOIN\s+(\\?[A-Za-z_][\w\\.]*)\s+(?:AS\s+)?([A-Za-z_]\w*)/gi)) declare(m[1]!, m[2]!);
+  resolveJoins(s, aliases, joins);
   return aliases;
+}
+
+/** Alias visibles depuis une chaîne : ceux du DQL complet de l'appel, sinon ceux du QueryBuilder. */
+async function aliasesFor(s: Scope, call: Node, dql: boolean): Promise<Map<string, string>> {
+  const fromBuilder = await dqlAliases(s);
+  return dql ? new Map([...fromBuilder, ...dqlTextAliases(s, call)]) : fromBuilder;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -239,7 +305,9 @@ async function criteriaReference(s: Scope, str: Node): Promise<FieldReference | 
 
 async function dqlReference(s: Scope, str: Node, position: Position): Promise<FieldReference | undefined> {
   const call = callOfArgument(str);
-  if (!call || !matchedCalls(s, 'doctrine-querybuilder', call).has(call.id)) return undefined;
+  if (!call) return undefined;
+  const dql = dqlCall(s, str) !== undefined;
+  if (!dql && !matchedCalls(s, 'doctrine-querybuilder', call).has(call.id)) return undefined;
   const ref = stringNodeReference(str);
   if (ref.dynamic) return undefined;
   const content = ref.name;
@@ -257,7 +325,7 @@ async function dqlReference(s: Scope, str: Node, position: Position): Promise<Fi
 
   const m = /^([A-Za-z_]\w*)\.([\w.]*)$/.exec(content.slice(start, offset));
   if (!m) return undefined;
-  const entity = (await dqlAliases(s)).get(m[1]!);
+  const entity = (await aliasesFor(s, call, dql)).get(m[1]!);
   if (!entity) return undefined;
   const typed = m[2]!;
   const prefix = typed.slice(0, typed.lastIndexOf('.') + 1);
@@ -279,6 +347,28 @@ export async function doctrineFieldAt(ctx: DoctrineContext, doc: ParsedDocument,
   if (!str) return undefined;
   const s = scopeFor(ctx, doc, str);
   return (await criteriaReference(s, str)) ?? (await dqlReference(s, str, position));
+}
+
+/** Nom d'entité sous le curseur dans un DQL complet (après FROM, JOIN, UPDATE, DELETE). */
+export async function doctrineEntityAt(ctx: DoctrineContext, doc: ParsedDocument, position: Position): Promise<EntityReference | undefined> {
+  if (doc.grammar !== 'php' || ctx.entities.size === 0) return undefined;
+  const str = stringNodeAt(doc, position);
+  if (!str || !dqlCall(scopeFor(ctx, doc, str), str)) return undefined;
+  const ref = stringNodeReference(str);
+  if (ref.dynamic) return undefined;
+  const content = ref.name;
+  const offset = offsetInNode(str, position) - 1; // guillemet ouvrant
+  if (offset < 0 || offset > content.length) return undefined;
+  const m = /\b(?:FROM|JOIN|UPDATE|DELETE)\s+(\\?[\w\\]*)$/i.exec(content.slice(0, offset));
+  if (!m) return undefined;
+  const start = offset - m[1]!.length;
+  let end = offset;
+  while (end < content.length && /[\w\\]/.test(content[end]!)) end++;
+  return {
+    name: content.slice(start, end).replace(/\\\\/g, '\\').replace(/^\\/, ''),
+    range: { start: positionInNode(str, start + 1), end: positionInNode(str, end + 1) },
+    escape: str.type === 'encapsed_string',
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -342,10 +432,19 @@ export async function findDoctrineFieldUses(ctx: DoctrineContext, doc: ParsedDoc
     const call = match.captures.find((c) => c.name === 'call')?.node;
     if (call) calls.set(call.id, call);
   }
+  const dqlCalls = new Set<number>();
+  for (const match of ctx.parsers.query('php', 'doctrine-dql')?.matches(root) ?? []) {
+    const call = match.captures.find((c) => c.name === 'call')?.node;
+    if (call) {
+      calls.set(call.id, call);
+      dqlCalls.add(call.id);
+    }
+  }
   for (const call of calls.values()) {
     const s = scopeFor(ctx, doc, call);
     let aliases = aliasesByFunction.get(s.fn.id);
     if (!aliases) aliasesByFunction.set(s.fn.id, (aliases = await dqlAliases(s)));
+    if (dqlCalls.has(call.id)) aliases = new Map([...aliases, ...dqlTextAliases(s, call)]);
     if (aliases.size === 0) continue;
     for (const str of callStrings(call)) {
       const ref = stringNodeReference(str);

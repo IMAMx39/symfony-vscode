@@ -69,8 +69,10 @@ export async function listSourcePhpFiles(projectRoot: string): Promise<string[]>
   } catch {
     return [];
   }
+  // Tri sur le chemin en `/` : même ordre sous Windows et Linux.
   return entries
     .filter((rel) => rel.endsWith('.php'))
-    .map((rel) => path.join(src, rel))
-    .sort();
+    .map((rel) => rel.split(path.sep).join('/'))
+    .sort()
+    .map((rel) => path.join(src, rel));
 }

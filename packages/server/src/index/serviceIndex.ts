@@ -28,9 +28,20 @@ export interface ParameterInfo {
   declaration?: SourceLocation;
 }
 
+/** Écouteur enregistré sur le service `event_dispatcher` du conteneur compilé (appel addListener). */
+export interface ContainerListener {
+  event: string;
+  /** Service qui porte l'écouteur. */
+  service: string;
+  method: string;
+  priority: number;
+}
+
 export interface ServiceData {
   services: Map<string, ServiceDefinition>;
   parameters: Map<string, ParameterInfo>;
+  /** Écouteurs d'événements (XML du conteneur seulement). */
+  listeners?: ContainerListener[];
 }
 
 function byName(a: string, b: string): number {
@@ -44,6 +55,8 @@ export class ServiceIndex {
     readonly hasContainer: boolean,
     /** Services retirés du conteneur compilé (removed-ids.php) : ils existent, sans définition. */
     private readonly removedIds: ReadonlySet<string> = new Set(),
+    /** Écouteurs d'événements du conteneur compilé. */
+    readonly listeners: readonly ContainerListener[] = [],
   ) {}
 
   static empty(): ServiceIndex {
@@ -61,7 +74,7 @@ export class ServiceIndex {
       const declaration = parameters.get(name)?.declaration;
       parameters.set(name, declaration ? { ...p, declaration } : p);
     }
-    return new ServiceIndex(services, parameters, input.container !== undefined, input.removedIds);
+    return new ServiceIndex(services, parameters, input.container !== undefined, input.removedIds, input.container?.listeners ?? []);
   }
 
   get serviceCount(): number {

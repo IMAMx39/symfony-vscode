@@ -3,7 +3,7 @@
 import { type CompletionItem, CompletionItemKind, MarkupKind, type Position } from 'vscode-languageserver';
 import type { EntityField } from '../index/entityIndex';
 import type { ParsedDocument } from '../parsing/documents';
-import { type DoctrineContext, doctrineFieldAt } from './doctrineReferences';
+import { type DoctrineContext, doctrineEntityAt, doctrineFieldAt } from './doctrineReferences';
 
 function shortName(fqcn: string): string {
   return fqcn.slice(fqcn.lastIndexOf('\\') + 1);
@@ -15,6 +15,17 @@ export function fieldDetail(field: EntityField): string {
 }
 
 export async function doctrineCompletion(ctx: DoctrineContext, doc: ParsedDocument, position: Position): Promise<CompletionItem[] | null> {
+  // Nom d'entité d'un DQL complet (FROM, JOIN…).
+  const entityRef = await doctrineEntityAt(ctx, doc, position);
+  if (entityRef) {
+    return ctx.entities.entities().map((fqcn, i) => ({
+      label: fqcn,
+      kind: CompletionItemKind.Class,
+      detail: shortName(fqcn),
+      sortText: String(i).padStart(6, '0'),
+      textEdit: { range: entityRef.range, newText: entityRef.escape ? fqcn.replaceAll('\\', '\\\\') : fqcn },
+    }));
+  }
   const ref = await doctrineFieldAt(ctx, doc, position);
   const entity = ref ? ctx.entities.entity(ref.entity) : undefined;
   if (!ref || !entity) return null;

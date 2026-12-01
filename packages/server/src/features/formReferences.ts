@@ -1,6 +1,7 @@
 // Clés d'options de formulaire dans le PHP : $builder->add('champ', TextType::class, ['label' => …]),
 // createForm(Type::class, $data, [...]), createNamed(…), createFormBuilder($data, [...])…
 // Le type vient de l'argument `X::class` (ou d'une chaîne FQCN) ; `null` ou absent = FormType.
+// Noms de champs : $builder->add('champ') dans un type dont configureOptions() déclare data_class.
 // Requête : parsing/queries/php/form-call.scm.
 
 import type { Position, Range } from 'vscode-languageserver';
@@ -9,7 +10,7 @@ import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
 import { stringNodeAt, stringNodeReference } from '../parsing/stringReferences';
 import { FORM_TYPE, type FormTypeResolver } from '../sources/forms/formTypes';
-import { type Arguments, argument, phpArguments } from '../sources/php/phpArguments';
+import { type Arguments, argument, arrayElements, phpArguments } from '../sources/php/phpArguments';
 import { classReference, fileScope } from '../sources/php/phpNames';
 
 /** Ce dont les fonctionnalités « formulaires » ont besoin. */
@@ -56,6 +57,68 @@ function matchedMethod(parsers: Parsers, call: Node): string | undefined {
     }
   }
   return undefined;
+}
+
+export interface FieldNameReference {
+  /** FQCN de la classe de données (`data_class` de configureOptions()). */
+  dataClass: string;
+  name: string;
+  range: Range;
+  /** Noms des autres champs déjà ajoutés dans la classe. */
+  added: string[];
+}
+
+const MEMBER_CALLS = new Set(['member_call_expression', 'nullsafe_member_call_expression']);
+
+function staticString(node: Node | null | undefined): string | undefined {
+  if (!node || (node.type !== 'string' && node.type !== 'encapsed_string')) return undefined;
+  const ref = stringNodeReference(node);
+  return ref.dynamic ? undefined : ref.name;
+}
+
+/** `data_class` déclaré dans configureOptions() : setDefaults([...]) ou setDefault('data_class', …). */
+function dataClassOf(cls: Node, scope: ReturnType<typeof fileScope>, self: string | undefined): string | undefined {
+  const configure = cls
+    .childForFieldName('body')
+    ?.namedChildren.find((m) => m?.type === 'method_declaration' && m.childForFieldName('name')?.text === 'configureOptions');
+  for (const call of configure?.descendantsOfType([...MEMBER_CALLS]) ?? []) {
+    const method = call?.childForFieldName('name')?.text;
+    const args = phpArguments(call?.childForFieldName('arguments'));
+    if (method === 'setDefaults') {
+      const entry = arrayElements(args.positional[0]).find((e) => staticString(e.key) === 'data_class');
+      const found = classReference(entry?.value, scope, self);
+      if (found) return found;
+    } else if (method === 'setDefault' && staticString(args.positional[0]) === 'data_class') {
+      const found = classReference(args.positional[1], scope, self);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Nom de champ sous le curseur : premier argument de `->add('…')` dans un type à `data_class`. */
+export function formFieldAt(parsers: Parsers, doc: ParsedDocument, position: Position): FieldNameReference | undefined {
+  if (doc.grammar !== 'php') return undefined;
+  const str = stringNodeAt(doc, position);
+  const call = str?.parent?.type === 'argument' ? str.parent.parent?.parent : undefined;
+  if (!str || !call || !MEMBER_CALLS.has(call.type) || matchedMethod(parsers, call) !== 'add') return undefined;
+  if (argument(phpArguments(call.childForFieldName('arguments')), 0, 'child')?.id !== str.id) return undefined;
+  let cls: Node | null = call.parent;
+  while (cls && cls.type !== 'class_declaration') cls = cls.parent;
+  if (!cls) return undefined;
+  const scope = fileScope(doc.tree.rootNode);
+  const name = cls.childForFieldName('name')?.text;
+  const self = name ? (scope.namespace ? `${scope.namespace}\\${name}` : name) : undefined;
+  const dataClass = dataClassOf(cls, scope, self);
+  const ref = stringNodeReference(str);
+  if (!dataClass || ref.dynamic) return undefined;
+  const added: string[] = [];
+  for (const other of cls.descendantsOfType([...MEMBER_CALLS])) {
+    if (!other || other.id === call.id || other.childForFieldName('name')?.text !== 'add') continue;
+    const first = staticString(argument(phpArguments(other.childForFieldName('arguments')), 0, 'child'));
+    if (first) added.push(first);
+  }
+  return { dataClass, name: ref.name, range: ref.range, added };
 }
 
 /** Clé d'option sous le curseur (premier niveau du tableau d'options), avec le type visé. */

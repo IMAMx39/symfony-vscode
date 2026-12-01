@@ -147,3 +147,62 @@ describe('définition', () => {
     expect(await define(inClass("return $this->findBy(['no|pe' => 1]);"))).toBeNull();
   });
 });
+
+describe('DQL de createQuery() (jalon 10)', () => {
+  const ENTITIES = ['App\\Entity\\Category', 'App\\Entity\\Product'];
+
+  it.each([
+    ["return $this->em->createQuery('SELECT p FROM App\\Entity\\Product p WHERE p.|');", PRODUCT_FIELDS],
+    ["return $this->em->createQuery('SELECT p, c FROM App\\Entity\\Product p JOIN p.category c WHERE c.|');", CATEGORY_FIELDS],
+    ["return $this->em->createQuery('SELECT c FROM App\\Entity\\Category AS c ORDER BY c.|');", CATEGORY_FIELDS],
+    ["return $this->em->createQuery(\"SELECT p FROM App\\Entity\\Product p WHERE p.price.|\");", ['amount', 'currency']],
+    ["return $this->em->createQuery('SELECT p FROM '.Product::class.' p WHERE p.|');", PRODUCT_FIELDS],
+    ["return $this->getEntityManager()->createQuery('UPDATE App\\Entity\\Product p SET p.|');", PRODUCT_FIELDS],
+    ["return $this->em->createQuery('DELETE FROM App\\Entity\\Category c WHERE c.|');", CATEGORY_FIELDS],
+    ["$query->setDQL('SELECT p FROM App\\Entity\\Product p WHERE p.|');", PRODUCT_FIELDS],
+  ])('champs : %s', async (body, expected) => {
+    expect(await complete(inClass(body))).toEqual(expected);
+  });
+
+  it.each([
+    "return $this->em->createQuery('SELECT p FROM |');",
+    "return $this->em->createQuery('SELECT p FROM App\\Entity\\Pro|');",
+    "return $this->em->createQuery('SELECT p FROM App\\Entity\\Product p JOIN | x WITH x.id = p.id');",
+    "return $this->em->createQuery('UPDATE |');",
+    "return $this->em->createQuery('DELETE FROM |');",
+  ])('entités : %s', async (body) => {
+    expect(await complete(inClass(body))).toEqual(ENTITIES);
+  });
+
+  it('entité : remplace le nom déjà tapé ; échappe les \\ dans une chaîne "…"', async () => {
+    const single = withCursor(inClass("return $this->em->createQuery('SELECT p FROM App\\Entity\\Pro|');"));
+    const item = (await doctrineCompletion(ctx, await doc('src/Repository/X.php', single.text), single.position))!.find((i) => i.label === 'App\\Entity\\Product')!;
+    expect(item.textEdit).toMatchObject({ newText: 'App\\Entity\\Product', range: { end: { character: single.position.character } } });
+    const double = withCursor(inClass('return $this->em->createQuery("SELECT p FROM |");'));
+    const escaped = (await doctrineCompletion(ctx, await doc('src/Repository/X.php', double.text), double.position))!.find((i) => i.label === 'App\\Entity\\Product')!;
+    expect(escaped.textEdit).toMatchObject({ newText: 'App\\\\Entity\\\\Product' });
+  });
+
+  it('rien hors contexte', async () => {
+    for (const body of [
+      "return $this->em->createQuery('SELECT p FROM App\\Entity\\Product p WHERE z.|');",
+      "return $this->em->createQuery('SELECT p FROM App\\Entity\\Product p WHERE p.name = :|');",
+      "return $this->render('SELECT p FROM |');",
+    ]) {
+      expect(await complete(inClass(body)), body).toBeNull();
+    }
+  });
+
+  it('définition : champ et entité', async () => {
+    const define = async (body: string) => {
+      const { text, position } = withCursor(inClass(body));
+      return (await doctrineDefinition(ctx, await doc('src/Repository/X.php', text), position))?.map((l) => [
+        decodeURIComponent(l.targetUri).replace(/^.*\/src\//, 'src/'),
+        l.targetRange.start.line,
+      ]);
+    };
+    expect(await define("return $this->em->createQuery('SELECT p FROM App\\Entity\\Product p WHERE p.na|me = 1');")).toEqual([['src/Entity/Product.php', 19]]);
+    expect(await define("return $this->em->createQuery('SELECT p FROM App\\Entity\\Pro|duct p');")).toEqual([['src/Entity/Product.php', 9]]);
+    expect(await define("return $this->em->createQuery('SELECT p FROM App\\Entity\\Nope|x p');")).toBeUndefined();
+  });
+});

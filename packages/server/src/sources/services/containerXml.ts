@@ -5,7 +5,7 @@ import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import sax from 'sax';
-import type { ParameterInfo, ParameterValue, ServiceData, ServiceDefinition } from '../../index/serviceIndex';
+import type { ContainerListener, ParameterInfo, ParameterValue, ServiceData, ServiceDefinition } from '../../index/serviceIndex';
 import type { SymfonySettings } from '../../project/settings';
 
 /** XML du conteneur : réglage symfony.containerXmlPath, sinon le plus récent de var/cache/dev/. */
@@ -55,14 +55,35 @@ function frameValue(frame: ParameterFrame): ParameterValue {
   return frame.text;
 }
 
-/** Lit services (alias, classes, tags) et paramètres. Rejette si le XML est illisible ou invalide. */
+/**
+ * Dispatchers dont les appels addListener sont relevés : services tagués `event_dispatcher`
+ * (`event_dispatcher`, ou `debug.event_dispatcher` quand le profiler le décore ; dispatchers des
+ * firewalls). Les tags précèdent les appels dans le XML.
+ */
+const DISPATCHER_TAG = 'event_dispatcher';
+const DISPATCHER_IDS = new Set(['event_dispatcher', 'debug.event_dispatcher']);
+
+function isDispatcher(service: ServiceDefinition | undefined): boolean {
+  return !!service && (DISPATCHER_IDS.has(service.id) || service.tags.includes(DISPATCHER_TAG));
+}
+
+/** Appel `addListener` en cours de lecture : texte et attributs des arguments, par profondeur. */
+interface ListenerCall {
+  args: Array<{ text: string; service?: string; children: Array<{ text: string; service?: string }> }>;
+}
+
+/** Lit services (alias, classes, tags), paramètres et écouteurs d'événements. Rejette si le XML est illisible ou invalide. */
 export function readContainerXml(file: string): Promise<ServiceData> {
   return new Promise((resolve, reject) => {
     const services = new Map<string, ServiceDefinition>();
     const parameters = new Map<string, ParameterInfo>();
     const stack: string[] = [];
     const paramFrames: ParameterFrame[] = [];
+    const listeners: ContainerListener[] = [];
     let current: ServiceDefinition | undefined;
+    let call: ListenerCall | undefined;
+    /** Argument en cours (texte) : profondeur 1 = argument de l'appel, 2 = élément d'une collection. */
+    let argText: { text: string } | undefined;
 
     const parser = sax.createStream(true, { trim: false });
     const fail = (err: unknown): void => {
@@ -89,6 +110,18 @@ export function readContainerXml(file: string): Promise<ServiceData> {
       } else if (tag.name === 'tag' && parent === 'service' && current && stack.length === 4) {
         // container > services > service > tag
         if (attrs['name']) current.tags.push(attrs['name']);
+      } else if (tag.name === 'call' && parent === 'service' && isDispatcher(current) && attrs['method'] === 'addListener') {
+        call = { args: [] };
+      } else if (tag.name === 'argument' && call && parent === 'call') {
+        const arg = { text: '', children: [], ...(attrs['id'] ? { service: attrs['id'] } : {}) };
+        call.args.push(arg);
+        argText = arg;
+      } else if (tag.name === 'argument' && call && parent === 'argument' && stack.length === 6) {
+        // container > services > service > call > argument > argument
+        const last = call.args[call.args.length - 1];
+        const child = { text: '', ...(attrs['id'] ? { service: attrs['id'] } : {}) };
+        last?.children.push(child);
+        argText = child;
       } else if (tag.name === 'parameter' && (parent === 'parameters' || paramFrames.length > 0)) {
         paramFrames.push({ key: attrs['key'], type: attrs['type'], text: '', children: [] });
       }
@@ -97,11 +130,22 @@ export function readContainerXml(file: string): Promise<ServiceData> {
     parser.on('text', (text) => {
       const frame = paramFrames[paramFrames.length - 1];
       if (frame) frame.text += text;
+      if (argText) argText.text += text;
     });
 
     parser.on('closetag', (name) => {
       stack.pop();
-      if (name === 'service' && current && stack.length === 2) {
+      if (name === 'argument') argText = undefined;
+      if (name === 'call' && call) {
+        // addListener(event, [service_closure, method], priority)
+        const [event, callable, priority] = call.args;
+        const service = callable?.children[0]?.service ?? callable?.service;
+        const method = callable?.children[1]?.text.trim() ?? '__invoke';
+        if (event?.text.trim() && service) {
+          listeners.push({ event: event.text.trim(), service, method, priority: Number(priority?.text.trim() ?? 0) || 0 });
+        }
+        call = undefined;
+      } else if (name === 'service' && current && stack.length === 2) {
         services.set(current.id, current);
         current = undefined;
       } else if (name === 'parameter' && paramFrames.length > 0) {
@@ -116,7 +160,7 @@ export function readContainerXml(file: string): Promise<ServiceData> {
     parser.on('error', fail);
     parser.on('end', () => {
       if (stack.length > 0) fail(new Error('document tronqué'));
-      else resolve({ services, parameters });
+      else resolve({ services, parameters, listeners });
     });
 
     const stream = createReadStream(file, { encoding: 'utf8' });

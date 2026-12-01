@@ -13,6 +13,7 @@ import type { ServiceIndex } from '../../index/serviceIndex';
 import type { Parsers } from '../../parsing/parsers';
 import { type Psr4Entry, psr4Candidates } from '../composer';
 import { arrayElements, phpArguments } from '../php/phpArguments';
+import { type ClassProperty, ClassPropertyReader } from '../php/classProperties';
 import { type PhpScope, classReference, fileScope, resolveClassName } from '../php/phpNames';
 import builtinOptions from './builtinFormOptions.json';
 
@@ -138,11 +139,20 @@ export class FormTypeResolver {
   private readonly classes = new Map<string, Promise<ParsedClass | undefined>>();
   private extensions: Promise<Map<string, ParsedClass[]>> | undefined;
 
+  private readonly propertyReader: ClassPropertyReader;
+
   constructor(
     private readonly parsers: Parsers,
     private readonly psr4: readonly Psr4Entry[],
     private readonly extensionClasses: readonly string[],
-  ) {}
+  ) {
+    this.propertyReader = new ClassPropertyReader(parsers, psr4);
+  }
+
+  /** Propriétés d'une classe de données (`data_class`) ; undefined si elle est illisible. */
+  dataProperties(fqcn: string): Promise<ClassProperty[] | undefined> {
+    return this.propertyReader.properties(fqcn);
+  }
 
   private parse(fqcn: string): Promise<ParsedClass | undefined> {
     let pending = this.classes.get(fqcn);

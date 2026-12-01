@@ -145,13 +145,13 @@ describe('complétion', () => {
 
   it('domaine inconnu : les clés de tous les domaines, domaine en détail', async () => {
     const items = (await complete(PHP, "<?php $t->trans('|', [], $d);"))!;
-    // (+ le domaine validators de symfony/form quand vendor/ est installé)
-    expect(items.filter((i) => !i.detail!.endsWith(' — validators'))).toHaveLength(10);
+    // (+ les domaines validators de symfony/form et security de security-core quand vendor/ est installé)
+    expect(items.filter((i) => !/ — (validators|security)$/.test(i.detail!))).toHaveLength(10);
     expect(items.find((i) => i.label === 'dashboard.title')!.detail).toBe('Tableau de bord — admin');
   });
 
   it('domaines', async () => {
-    const domains = ['admin', 'emails', 'messages', ...(fixtureVendor ? ['validators'] : [])];
+    const domains = ['admin', 'emails', 'messages', ...(fixtureVendor ? ['security', 'validators'] : [])];
     expect((await complete(PHP, "<?php $t->trans('k', [], '|');"))!.map((i) => i.label)).toEqual(domains);
     expect((await complete(TWIG, "{% trans_default_domain '|' %}"))!.map((i) => i.label)).toEqual(domains);
   });

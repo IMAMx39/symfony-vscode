@@ -201,10 +201,16 @@ describe('discoverTranslationDirs / loadCatalogueFiles', () => {
   it('fixture : catalogues de translations/ (récursif), dans l’ordre des noms', async () => {
     const config = await readTranslationConfig(fixtureRoot, fixtureParams);
     const dirs = await discoverTranslationDirs(fixtureRoot, config);
-    // Avec vendor/ : catalogues de symfony/form (composant), limités à fr et en.
+    // Avec vendor/ : catalogues de symfony/form et symfony/security-core (composants), limités à fr et en.
     const formDir = path.join(fixtureRoot, 'vendor/symfony/form/Resources/translations');
+    const securityDir = path.join(fixtureRoot, 'vendor/symfony/security-core/Resources/translations');
     expect(dirs).toEqual([
-      ...(fixtureVendor ? [{ dir: formDir, origin: 'component' }] : []),
+      ...(fixtureVendor
+        ? [
+            { dir: formDir, origin: 'component' },
+            { dir: securityDir, origin: 'component' },
+          ]
+        : []),
       { dir: path.join(fixtureRoot, 'translations'), origin: 'default' },
     ]);
 
@@ -217,7 +223,7 @@ describe('discoverTranslationDirs / loadCatalogueFiles', () => {
         'vendor/symfony/form/Resources/translations/validators.fr.xlf validators fr',
       ]);
     }
-    expect(files.filter((f) => !f.path.startsWith(formDir)).map(rel)).toEqual([
+    expect(files.filter((f) => !f.path.startsWith(formDir) && !f.path.startsWith(securityDir)).map(rel)).toEqual([
       'translations/admin.en.yaml admin en',
       'translations/admin.fr.xlf admin fr',
       'translations/emails/emails.fr.yaml emails fr',

@@ -133,13 +133,14 @@ describe('discoverBundles', () => {
 describe('discoverTemplateRoots', () => {
   it('fixture : @Admin puis le namespace principal (comme debug:twig)', async () => {
     const { roots } = await discoverTemplateRoots(fixtureRoot);
-    // Avec vendor/ : DoctrineBundle, TwigComponentBundle et les thèmes de formulaire de twig-bridge (symfony/form installé).
+    // Avec vendor/ : DoctrineBundle, TwigComponentBundle, SecurityBundle et les thèmes de formulaire de twig-bridge (symfony/form installé).
     expect(roots.map((r) => [r.namespace, r.dir])).toEqual([
       ['Admin', path.join(fixtureRoot, 'templates/admin')],
       ...(fixtureVendor
         ? [
             ['Doctrine', path.join(fixtureRoot, 'vendor/doctrine/doctrine-bundle/templates')],
             ['TwigComponent', path.join(fixtureRoot, 'vendor/symfony/ux-twig-component/templates')],
+            ['Security', path.join(fixtureRoot, 'vendor/symfony/security-bundle/Resources/views')],
           ]
         : []),
       ['', path.join(fixtureRoot, 'templates')],
