@@ -1,0 +1,43 @@
+# Typecheck et tests sous Linux et Windows. Sans PHP ni Composer : la fixture n'a pas de vendor/
+# (les tests qui en dépendent sont ignorés) et les données figées de test/data suffisent.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Package the extension
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: compass-symfony-vsix
+          path: compass-symfony.vsix
+          if-no-files-found: error

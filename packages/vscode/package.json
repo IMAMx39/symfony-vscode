@@ -1,17 +1,46 @@
 {
-  "name": "symfony-vscode",
-  "displayName": "Symfony",
-  "description": "Complétion, navigation et diagnostics Symfony (routes, templates Twig, services, traductions).",
-  "version": "0.0.1",
+  "name": "compass-symfony",
+  "displayName": "Compass for Symfony",
+  "description": "Unofficial Symfony support: completion, go to definition, references, CodeLens and diagnostics for routes, Twig, services, translations, Doctrine, forms, security, assets and events.",
+  "version": "0.1.0",
   "publisher": "symfony-vscode-dev",
   "private": true,
   "license": "MIT",
+  "author": {
+    "name": "Imam MAASSOU"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IMAMx39/symfony-vscode.git",
+    "directory": "packages/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/IMAMx39/symfony-vscode/issues"
+  },
+  "homepage": "https://github.com/IMAMx39/symfony-vscode#readme",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1b2b34",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
     "Linters"
+  ],
+  "keywords": [
+    "symfony",
+    "twig",
+    "php",
+    "doctrine",
+    "yaml",
+    "routes",
+    "services",
+    "translations",
+    "stimulus",
+    "language server"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [

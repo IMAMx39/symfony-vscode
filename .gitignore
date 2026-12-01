@@ -7,3 +7,8 @@ coverage/
 fixtures/symfony-app/vendor/
 fixtures/symfony-app/var/
 fixtures/symfony-app/.env.local
+
+# Copies faites par scripts/package.mjs le temps de l’empaquetage
+packages/vscode/README.md
+packages/vscode/CHANGELOG.md
+packages/vscode/LICENSE

@@ -103,7 +103,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] **Acceptation** : tests unitaires sur la fixture pour chaque contexte et vérification manuelle dans l'Extension Host.
 
 ### Jalon 6 : projets réels
-- [x] Paquet installable : `npm run package` produit `symfony-vscode.vsix` ; configuration F5 « Extension Symfony (autre projet) ».
+- [x] Paquet installable : `npm run package` produit `compass-symfony.vsix` (nom d'origine : `symfony-vscode.vsix`) ; configuration F5 « Extension Symfony (autre projet) ».
 - [x] Détection d'un projet Symfony dans un sous-dossier du workspace (monorepo : `backend/`, `app/`…) ; réglage `symfony.projectRoot` pour forcer la racine.
 - [x] Indicateur dans la barre d'état (indexation en cours, nombre de routes, services, traductions, état de la console) et commande « Symfony: Show index status ».
 - [x] Réglages pour activer ou désactiver chaque famille de diagnostics (templates, routes, traductions).
@@ -140,8 +140,8 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [ ] **Acceptation** : tests unitaires et de bout en bout sur la fixture (avec et sans `vendor/`), essai sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (à faire).
 
 ### Jalon 11 : publication
-- [ ] README avec captures, CHANGELOG, icône, champ `repository` et licence.
-- [ ] CI GitHub Actions : `npm run typecheck` et `npm test` sous Linux et Windows.
+- [x] README avec captures, CHANGELOG, icône, champ `repository` et licence.
+- [x] CI GitHub Actions : `npm run typecheck` et `npm test` sous Linux et Windows.
 - [ ] (plus tard) Publication sur le Marketplace et l'Open VSX ; extension Zed réutilisant `packages/server`.
 
 ## Décisions techniques
@@ -179,6 +179,10 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Formulaires, noms de champs : `->add('…')` dans une classe dont `configureOptions()` déclare `data_class` (`setDefaults([...])` ou `setDefault()`) ; propriétés de la classe lue par PSR-4 (toutes visibilités, paramètres promus, traits, classes parentes), sans les champs déjà ajoutés. Pas de `data_class` héritée d'un type parent.
 - Fixture : Doctrine ORM 3 et DoctrineBundle 3 (SQLite, aucune base nécessaire), symfony/form, symfony/ux-twig-component (composant `Alert` à classe, anonymes `Button:Primary` et `card`), extensions Twig du projet (`AppExtension` classique, `TextFilters` à attributs), symfony/security-bundle (`role_hierarchy`, `access_control`, voter `PostVoter`), symfony/asset, asset-mapper et stimulus-bundle (contrôleurs `hello`, `admin--user-list`), événements du projet (`ShopEvents`, `LocaleSubscriber`, `ExceptionListener`), `.env.dev` versionné, DTO de formulaire `ContactData`.
 - Fixture : tous les composants `symfony/*` sont fixés en `7.4.*` (sans Flex, Composer installait des composants 8.x en dépendances transitives).
+
+- Nom public : « Compass for Symfony » (identifiant `compass-symfony`), extension communautaire non affiliée à Symfony SAS (mention dans le README) ; icône originale (`packages/vscode/images/icon.svg` → `icon.png`, rendue avec Edge headless), sans le logo Symfony. Les réglages et commandes gardent le préfixe `symfony.` ; les messages restent en français. Dépôt : `github.com/IMAMx39/symfony-vscode` (privé).
+- Documentation : README et CHANGELOG en anglais à la racine (page GitHub), copiés dans `packages/vscode` le temps de `npm run package` (`scripts/package.mjs`) ; vsce réécrit les liens relatifs vers le dépôt (`--baseContentUrl`, `--baseImagesUrl`). Captures (`docs/images/`) générées en pilotant un VS Code isolé par CDP (profil et extensions temporaires, fixture non modifiée).
+- CI (`.github/workflows/ci.yml`) : `npm ci`, typecheck et tests sous ubuntu-latest et windows-latest, Node 22, sans PHP ni Composer (tests dépendant de `vendor/` ignorés) ; le `.vsix` est publié en artefact. `.gitattributes` impose LF (positions des tests identiques sous Windows).
 
 ## Règles de code
 

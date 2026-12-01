@@ -17,7 +17,7 @@
     "test:watch": "vitest",
     "grammars": "node scripts/build-grammars.mjs",
     "fixture:setup": "node scripts/setup-fixture.mjs",
-    "package": "npm run build && cd packages/vscode && npx --yes @vscode/vsce@4.1.1 package --no-dependencies --skip-license --allow-missing-repository -o ../../symfony-vscode.vsix"
+    "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

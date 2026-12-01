@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Compass for Symfony : boussole originale (aucun élément du logo Symfony). Source de images/icon.png. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22394a"/>
+      <stop offset="1" stop-color="#121e26"/>
+    </linearGradient>
+    <linearGradient id="north" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7ee8c4"/>
+      <stop offset="1" stop-color="#2fb58c"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="84" fill="none" stroke="#e8eef2" stroke-width="10"/>
+  <g stroke="#e8eef2" stroke-width="8" stroke-linecap="round">
+    <line x1="128" y1="30" x2="128" y2="52"/>
+    <line x1="128" y1="204" x2="128" y2="226"/>
+    <line x1="30" y1="128" x2="52" y2="128"/>
+    <line x1="204" y1="128" x2="226" y2="128"/>
+  </g>
+  <g transform="rotate(45 128 128)">
+    <polygon points="128,58 150,128 106,128" fill="url(#north)"/>
+    <polygon points="128,198 150,128 106,128" fill="#e8eef2"/>
+  </g>
+  <circle cx="128" cy="128" r="11" fill="#121e26" stroke="#e8eef2" stroke-width="5"/>
+</svg>
