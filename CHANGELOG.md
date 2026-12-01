@@ -4,9 +4,9 @@ All notable changes to Compass for Symfony are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-01
 
-First version, not yet published on the Marketplace or Open VSX.
+First public version.
 
 ### Added
 
