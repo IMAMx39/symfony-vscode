@@ -19,6 +19,8 @@ export interface ProjectStatus {
   entities: number;
   /** Usages indexés (templates, routes, traductions, services, paramètres). */
   usages: number;
+  /** Dépréciations de la dernière compilation du conteneur. */
+  deprecations: number;
   console: { state: ConsoleState; message?: string };
 }
 
@@ -50,6 +52,7 @@ function projectLines(p: ProjectStatus): string[] {
     `  ${p.translations} clés de traduction (locale par défaut : ${p.defaultLocale})`,
     `  ${p.entities} entités Doctrine`,
     `  ${p.usages} usages (références inverses)`,
+    `  ${p.deprecations} dépréciation(s) à la compilation du conteneur`,
     `  bin/console : ${consoleText}`,
   ];
 }

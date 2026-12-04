@@ -58,6 +58,31 @@ if (!containerDir) throw new Error('Dossier du conteneur compilé introuvable');
 writeFileSync(path.join(dataDir, 'removed-ids.php'), readFileSync(path.join(cacheDir, containerDir, 'removed-ids.php'), 'utf8'));
 console.log(`Données figées : ${containerDir}/removed-ids.php → ${path.relative(repo, dataDir)}/removed-ids.php`);
 
+// Dépréciations de la compilation du conteneur (<classe>Deprecations.log, tableau PHP sérialisé) :
+// chemins de cette machine remplacés par /app, comme dans un conteneur Docker. La re-sérialisation
+// est faite par PHP (longueurs de chaînes en octets).
+const deprecationsLog = path.join(cacheDir, xmlName.replace(/\.xml$/, 'Deprecations.log'));
+writeFileSync(
+  path.join(dataDir, 'containerDeprecations.log'),
+  run(
+    'php',
+    [
+      '-r',
+      `$root = $argv[1];
+$map = function ($v) use (&$map, $root) {
+    if (is_array($v)) return array_map($map, $v);
+    if (is_string($v) && stripos($v, $root) === 0) return '/app'.str_replace('\\\\', '/', substr($v, strlen($root)));
+    return $v;
+};
+echo serialize($map(unserialize(file_get_contents($argv[2]))));`,
+      fixture,
+      deprecationsLog,
+    ],
+    true,
+  ),
+);
+console.log(`Données figées : ${path.basename(deprecationsLog)} → ${path.relative(repo, dataDir)}/containerDeprecations.log`);
+
 // Options de chaque type de formulaire selon debug:form (oracle des tests) : propres, surchargées,
 // héritées des parents et apportées par les extensions.
 const formTypes = JSON.parse(run('php', ['bin/console', 'debug:form', '--format=json'], true));

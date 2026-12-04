@@ -22,3 +22,7 @@ services:
         arguments:
             $mailer: '@app.mailer'
             $locale: '%app.default_locale%'
+
+    # Autowiring par interface (jalon 12 : aller à l'implémentation injectée)
+    App\Notification\NotifierInterface: '@App\Notification\EmailNotifier'
+    App\Notification\NotifierInterface $smsNotifier: '@App\Notification\SmsNotifier'

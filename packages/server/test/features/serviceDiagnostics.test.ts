@@ -17,7 +17,7 @@ describe('services retirés du conteneur (removed-ids.php)', () => {
     const ids = parseRemovedIds("<?php\n\nnamespace ContainerX;\n\nreturn [\n    'App\\\\Service\\\\Greeter' => true,\n    'l\\'id' => true,\n    '.abstract.x' => true,\n];\n");
     expect([...ids]).toEqual(['App\\Service\\Greeter', "l'id", '.abstract.x']);
     const frozen = parseRemovedIds(removedPhp);
-    expect(frozen.size).toBe(680);
+    expect(frozen.size).toBe(685);
     expect(frozen.has('App\\Service\\Greeter')).toBe(true);
     expect(frozen.has('Doctrine\\DBAL\\Connection')).toBe(true);
   });

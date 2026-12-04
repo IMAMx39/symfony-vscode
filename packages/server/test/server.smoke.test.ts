@@ -13,6 +13,7 @@ import {
   ConfigurationRequest,
   ExecuteCommandRequest,
   HoverRequest,
+  ImplementationRequest,
   type MarkupContent,
   DefinitionRequest,
   type Diagnostic,
@@ -850,6 +851,87 @@ describe('serveur LSP : autres contextes Symfony (jalon 10)', () => {
     const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri: php }, position: { line: 3, character: 35 } });
     const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
     expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Event/ShopEvents.php']);
+  });
+});
+
+describe('serveur LSP : dépréciations, URL → route, implémentation injectée (jalon 12)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  const rel = (uri: string) => path.relative(fixtureRoot, uriToPath(uri)).split(path.sep).join('/');
+  // XML figé (chemins /app, comme sous Docker) : son journal containerDeprecations.log est à côté.
+  const settings = { executor: 'local', containerXmlPath: path.join(serverRoot, 'test/data/container.xml') };
+
+  it('dépréciations : diagnostics dans le projet et commande symfony.deprecations', async () => {
+    const s = startServer(settings);
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Container deprecations: 4 \(3 located in the project\)/);
+    const file = path.join(fixtureRoot, 'src/Security/Voter/PostVoter.php');
+    const uri = await open(s, file, 'php', readFileSync(file, 'utf8'));
+    const diagnostics = await s.waitForDiagnostics(uri, (d) => d.some((x) => x.code === 'deprecation'));
+    const deprecation = diagnostics.find((d) => d.code === 'deprecation')!;
+    expect(deprecation.range.start).toEqual({ line: 18, character: 23 });
+    expect(deprecation.tags).toEqual([2]); // DiagnosticTag.Deprecated
+
+    const items = (await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.deprecations', arguments: [] })) as Array<{
+      kind: string;
+      uri?: string;
+    }>;
+    expect(items.map((i) => [i.kind, i.uri ? rel(i.uri) : null])).toEqual([
+      ['class', 'src/Security/Voter/PostVoter.php'],
+      ['config', 'config/packages/framework.yaml'],
+      ['config', 'config/packages/doctrine.yaml'],
+      ['unlocated', null],
+    ]);
+    const status = (await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.status', arguments: [] })) as string;
+    expect(status).toContain('4 dépréciation(s) à la compilation du conteneur');
+  });
+
+  it('commande symfony.matchUrl : routes dans l’ordre, emplacement du contrôleur', async () => {
+    const s = startServer(settings);
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Routes indexed: \d+ routes/);
+    const result = (await s.connection.sendRequest(ExecuteCommandRequest.type, {
+      command: 'symfony.matchUrl',
+      arguments: ['https://localhost:8000/blog/42/edit?draft=1'],
+    })) as { path: string; matches: Array<{ name: string; params: Record<string, string>; uri?: string; range?: { start: unknown } }> };
+    expect(result.path).toBe('/blog/42/edit');
+    expect(result.matches.map((m) => [m.name, m.params])).toEqual([['blog_app_blog_edit', { id: '42' }]]);
+    expect(rel(result.matches[0]!.uri!)).toBe('src/Controller/BlogController.php');
+
+    const refused = await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.matchUrl', arguments: ['mailto:a@b.c'] });
+    expect(refused).toEqual({ matches: [] });
+  });
+
+  it('implémentation et survol d’un paramètre typé par une interface', async () => {
+    const s = startServer(settings);
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Services indexed: \d+ services, \d+ parameters \(container XML/);
+    await s.waitForLog(/Routes indexed/); // le localisateur de classes est prêt
+    const file = path.join(fixtureRoot, 'src/Notification/OrderNotifier.php');
+    const uri = await open(s, file, 'php', readFileSync(file, 'utf8'));
+    const position = { line: 11, character: 30 }; // NotifierInterface $smsNotifier
+    const impl = await s.connection.sendRequest(ImplementationRequest.type, { textDocument: { uri }, position });
+    const links = (Array.isArray(impl) ? impl : []) as Array<{ uri?: string; targetUri?: string }>;
+    expect(links.map((l) => rel(l.targetUri ?? l.uri!))).toEqual(['src/Notification/SmsNotifier.php']);
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position });
+    expect((hover?.contents as MarkupContent).value).toContain('**Service injecté** : `App\\Notification\\SmsNotifier`');
   });
 });
 

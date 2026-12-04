@@ -74,6 +74,16 @@
         "command": "symfony.showStatus",
         "title": "Show index status",
         "category": "Symfony"
+      },
+      {
+        "command": "symfony.goToRouteFromUrl",
+        "title": "Go to route from URL",
+        "category": "Symfony"
+      },
+      {
+        "command": "symfony.showDeprecations",
+        "title": "Show deprecations",
+        "category": "Symfony"
       }
     ],
     "configuration": {
@@ -164,6 +174,12 @@
           "default": true,
           "scope": "resource",
           "description": "Afficher les diagnostics « champ d'entité inconnu » dans findBy() et le DQL du QueryBuilder."
+        },
+        "symfony.diagnostics.deprecations": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher les dépréciations de la dernière compilation du conteneur (var/cache/dev/*Deprecations.log) dans le code et la configuration du projet."
         },
         "symfony.codeLens": {
           "type": "boolean",

@@ -28,6 +28,9 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Go to definition (the `#[Route]` attribute, YAML or XML declaration), hover, Find All References.
 - Completion of route parameters; diagnostics for unknown routes and missing parameters.
 - CodeLens above controller actions: methods, path and number of usages.
+- **`Symfony: Go to route from URL`**: paste a URL (`https://localhost:8000/blog/42/edit?x=1`, `/contact`,
+  `POST /contact`) and jump to the controller action. Routes are matched like Symfony does (requirements,
+  optional parameters, HTTP methods, trailing slash redirects), in the router's order when `debug:router` ran.
 
 ![CodeLens on controller actions](docs/images/codelens.png)
 
@@ -47,6 +50,9 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 
 - Service IDs and `%parameters%` in YAML configuration and `#[Autowire]`: completion, definition,
   hover, diagnostics.
+- **Injected implementation**: Go to Implementation (Ctrl+F12) and hover on a parameter typed with an
+  interface (`NotifierInterface $smsNotifier`) show the service the container actually injects: compiled
+  arguments, aliases, named aliases and `#[Target]`.
 - Translation keys and domains (`trans()`, `|trans`, `{% trans %}`, `t()`): completion with the
   translated text, definition, hover, diagnostics, and a quick fix to add a missing key.
 
@@ -66,6 +72,14 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Event names in `#[AsEventListener]`, `getSubscribedEvents()` and service tags, with their listeners.
 
 ![Environment variables in YAML](docs/images/env-completion.png)
+
+### Deprecations
+
+- Deprecations raised while compiling the container (`var/cache/dev/*Deprecations.log`) are shown as
+  struck-through warnings where they belong in your project: the method or class named in the message,
+  your own file, or the configuration key in `config/packages/` for deprecated options.
+  Useful before upgrading to the next major version of Symfony.
+- **`Symfony: Show deprecations`** lists all of them, including those with no location in your project.
 
 ## Requirements
 
@@ -124,6 +138,7 @@ Paths reported by the container are mapped back to your workspace through `symfo
 | `symfony.diagnostics.translations` | `true` | Report translations missing from the default locale. |
 | `symfony.diagnostics.services` | `true` | Report unknown services and parameters in `config/` YAML. |
 | `symfony.diagnostics.doctrine` | `true` | Report unknown entity fields. |
+| `symfony.diagnostics.deprecations` | `true` | Report deprecations from the last container compilation. |
 | `symfony.codeLens` | `true` | Show CodeLens on controller actions and templates. |
 
 ## Known limitations
@@ -132,6 +147,8 @@ Paths reported by the container are mapped back to your workspace through `symfo
 - Variables are not propagated from child templates or from templates that include the current one.
 - Diagnostics that need a complete picture (unknown routes or services) are only reported when the
   corresponding index is complete, for example when the compiled container is available.
+- Deprecations come from the last container compilation: runtime deprecations (`var/log/dev.log`) are not read,
+  and locations are computed when the log changes, not while you edit the file.
 - Messages and diagnostics are currently in French.
 
 ## Development

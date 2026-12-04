@@ -15,6 +15,7 @@ const base: ProjectStatus = {
   defaultLocale: 'fr',
   entities: 2,
   usages: 57,
+  deprecations: 0,
   console: { state: 'ok' },
 };
 

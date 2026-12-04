@@ -39,6 +39,9 @@ import { runConsole } from './console/executor';
 import { assetCompletion, assetDefinition } from './features/assets';
 import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
+import { type DeprecationItem, deprecationDiagnostics, deprecationItems } from './features/deprecations';
+import { injectedImplementation, injectedServiceHover } from './features/injectedService';
+import { matchUrl, parseUrlInput } from './features/urlMatch';
 import { doctrineDiagnostics } from './features/doctrineDiagnostics';
 import { doctrineCompletion } from './features/doctrineCompletion';
 import { doctrineDefinition } from './features/doctrineDefinition';
@@ -86,6 +89,13 @@ import { pathToUri, uriToPath } from './project/uri';
 export const REFRESH_COMMAND = 'symfony.refreshIndex';
 /** Renvoie l'état des index en texte (VS Code l'affiche via la commande symfony.showStatus). */
 export const STATUS_COMMAND = 'symfony.status';
+/**
+ * Routes correspondant à une URL : arguments `[url]` (URL, chemin, éventuellement précédé d'une
+ * méthode `POST /x`), réponse MatchUrlResult. Le client choisit la route et ouvre l'emplacement.
+ */
+export const MATCH_URL_COMMAND = 'symfony.matchUrl';
+/** Dépréciations de la compilation du conteneur de chaque projet : réponse DeprecationItem[]. */
+export const DEPRECATIONS_COMMAND = 'symfony.deprecations';
 /** Notification serveur → client : état des index (StatusNotification), pour une barre d'état. */
 const STATUS_NOTIFICATION = 'symfony/status';
 const TRUST_NOTIFICATION = 'symfony/workspaceTrusted';
@@ -99,6 +109,7 @@ const state = {
   supportsConfigurationRegistration: false,
   supportsWatchedFilesRegistration: false,
   supportsDefinitionLinks: false,
+  supportsImplementationLinks: false,
   supportsCodeLensRefresh: false,
   /** Le client sait créer un fichier depuis un WorkspaceEdit (« Créer le template »…). */
   supportsCreateFile: false,
@@ -126,6 +137,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   state.supportsConfigurationRegistration = caps.workspace?.didChangeConfiguration?.dynamicRegistration === true;
   state.supportsWatchedFilesRegistration = caps.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
   state.supportsDefinitionLinks = caps.textDocument?.definition?.linkSupport === true;
+  state.supportsImplementationLinks = caps.textDocument?.implementation?.linkSupport === true;
   state.supportsCodeLensRefresh = caps.workspace?.codeLens?.refreshSupport === true;
   const workspaceEdit = caps.workspace?.workspaceEdit;
   state.supportsCreateFile = workspaceEdit?.documentChanges === true && (workspaceEdit.resourceOperations ?? []).includes('create');
@@ -140,11 +152,13 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
         triggerCharacters: [...new Set([...TEMPLATE_TRIGGER_CHARACTERS, ...SERVICE_TRIGGER_CHARACTERS, ...TWIG_TRIGGER_CHARACTERS, '.'])],
       },
       definitionProvider: true,
+      // Service réellement injecté dans un paramètre typé par une interface.
+      implementationProvider: true,
       hoverProvider: true,
       referencesProvider: true,
       codeLensProvider: { resolveProvider: false },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND] },
+      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
   };
@@ -309,6 +323,7 @@ function projectStatus(p: ProjectState): ProjectStatus {
     defaultLocale: p.translations.defaultLocale,
     entities: p.entities.size,
     usages: p.usages.size,
+    deprecations: p.deprecations.size,
     console: p.console,
   };
 }
@@ -356,6 +371,25 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
   await indexEntities(project);
   await indexTwig(project);
   await indexContexts(project);
+  await indexDeprecations(project);
+}
+
+/** Dépréciations de la compilation du conteneur (journal à côté du XML). */
+async function indexDeprecations(project: ProjectState): Promise<void> {
+  try {
+    const parsers = await (parsersReady ?? Promise.reject(new Error('tree-sitter not initialized')));
+    const stats = await project.rebuildDeprecations(parsers);
+    if (!stats) return;
+    if (stats.logFile) {
+      connection.console.info(
+        `Container deprecations: ${stats.deprecations} (${stats.located} located in the project) in ${stats.durationMs} ms — ${project.root}`,
+      );
+    }
+    scheduleValidateAll();
+    scheduleStatus();
+  } catch (err) {
+    connection.console.error(`Deprecation indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
 }
 
 /** Rôles (security.yaml, voters), événements (conteneur, classes *Events) ; .env et assets sont lus à la demande. */
@@ -588,8 +622,61 @@ function serviceContextFor(doc: ParsedDocument): ServiceContext | undefined {
 // ---------------------------------------------------------------------------------------------
 // Commande « Symfony: Refresh index »
 
-connection.onExecuteCommand(async ({ command }) => {
+/** Réponse à `symfony.matchUrl`. */
+export interface MatchUrlResult {
+  /** Chemin analysé (undefined : saisie refusée). */
+  path?: string;
+  method?: string;
+  matches: Array<{
+    project: string;
+    name: string;
+    path: string;
+    methods: string[];
+    controller?: string;
+    params: Record<string, string>;
+    methodAllowed: boolean;
+    redirect: boolean;
+    /** Ordre de debug:router (celui du matcher de Symfony) ; sinon ordre de l'analyse statique. */
+    orderReliable: boolean;
+    uri?: string;
+    range?: { start: Position; end: Position };
+  }>;
+}
+
+async function matchUrlCommand(input: unknown): Promise<MatchUrlResult> {
+  const url = typeof input === 'string' ? parseUrlInput(input) : undefined;
+  if (!url) return { matches: [] };
+  const result: MatchUrlResult = { path: url.path, ...(url.method ? { method: url.method } : {}), matches: [] };
+  for (const project of state.projects.values()) {
+    for (const m of matchUrl(project.routes.all(), url)) {
+      const r = m.route;
+      const loc = r.controllerLocation ?? (r.controller ? await project.locator?.locate(r.controller) : undefined) ?? r.declaration;
+      const position = loc ? { line: loc.line, character: loc.character } : undefined;
+      result.matches.push({
+        project: project.root,
+        name: r.name,
+        path: r.path,
+        methods: r.methods,
+        ...(r.controller ? { controller: r.controller } : {}),
+        params: m.params,
+        methodAllowed: m.methodAllowed,
+        redirect: m.redirect,
+        orderReliable: project.routes.hasConsoleData,
+        ...(loc && position ? { uri: pathToUri(loc.path), range: { start: position, end: position } } : {}),
+      });
+    }
+  }
+  return result;
+}
+
+connection.onExecuteCommand(async ({ command, arguments: args }) => {
   if (command === STATUS_COMMAND) return formatStatus(currentStatus());
+  if (command === MATCH_URL_COMMAND) return matchUrlCommand(args?.[0]);
+  if (command === DEPRECATIONS_COMMAND) {
+    const items: DeprecationItem[] = [];
+    for (const project of state.projects.values()) items.push(...deprecationItems(project.deprecations, project.root));
+    return items;
+  }
   if (command !== REFRESH_COMMAND) return null;
   const summaries: string[] = [];
   for (const project of state.projects.values()) {
@@ -700,6 +787,8 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
     } else if (twig === 'file' && state.parsers) {
       fileUpdates.push(project.updateTwigFile(state.parsers, file, kind).catch(() => false));
     }
+
+    if (project.deprecationImpact(file)) debounce(`deprecations:${project.root}`, 500, () => void track(project, indexDeprecations(project)));
 
     const contexts = project.contextImpact(file);
     if (contexts === 'rebuild') {
@@ -817,7 +906,12 @@ const definitionProviders: Array<Provider<LocationLink[]>> = [
   withForms(formDefinition),
   withTwig(twigDefinition),
 ];
-const hoverProviders: Array<Provider<Hover>> = [withRoutes(routeHover), withServices(serviceHover), withTranslations(translationHover)];
+const hoverProviders: Array<Provider<Hover>> = [
+  withRoutes(routeHover),
+  withServices(serviceHover),
+  withTranslations(translationHover),
+  withServices(injectedServiceHover),
+];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {
   const document = documents.get(uri);
@@ -840,6 +934,14 @@ connection.onHover(({ textDocument, position }) => firstResult(hoverProviders, t
 connection.onDefinition(async ({ textDocument, position }): Promise<Definition | LocationLink[] | null> => {
   const links = await firstResult(definitionProviders, textDocument.uri, position);
   if (!links || state.supportsDefinitionLinks) return links;
+  return links.map((l) => ({ uri: l.targetUri, range: l.targetRange }));
+});
+
+connection.onImplementation(async ({ textDocument, position }): Promise<Definition | LocationLink[] | null> => {
+  const doc = parsedDocument(textDocument.uri);
+  const ctx = doc ? serviceContextFor(doc) : undefined;
+  const links = doc && ctx ? await injectedImplementation(ctx, doc, position) : null;
+  if (!links || state.supportsImplementationLinks) return links;
   return links.map((l) => ({ uri: l.targetUri, range: l.targetRange }));
 });
 
@@ -939,6 +1041,7 @@ function validate(uri: string): void {
   if (routeCtx) diagnostics.push(...routeDiagnostics(routeCtx, doc), ...routeParameterDiagnostics(routeCtx, doc));
   if (translationCtx) diagnostics.push(...translationDiagnostics(translationCtx, doc));
   if (serviceCtx) diagnostics.push(...serviceDiagnostics(serviceCtx, doc));
+  if (project.deprecationsReady && enabled.deprecations) diagnostics.push(...deprecationDiagnostics(project.deprecations, doc.path));
 
   const doctrineCtx = doc.grammar === 'php' && project.entitiesReady && enabled.doctrine ? doctrineContextFor(doc) : undefined;
   if (!doctrineCtx || doctrineCtx.entities.size === 0) {

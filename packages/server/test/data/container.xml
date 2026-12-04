@@ -259,6 +259,16 @@
     <service id="App\Form\ProductType" class="App\Form\ProductType" autowire="true" autoconfigure="true">
       <tag name="form.type" csrf_token_id="%.form.type_extension.csrf.token_id%"/>
     </service>
+    <service id="App\Notification\EmailNotifier" class="App\Notification\EmailNotifier" autowire="true" autoconfigure="true"/>
+    <service id=".abstract.App\Notification\NotifierInterface" class="App\Notification\NotifierInterface" autowire="true" autoconfigure="true" abstract="true">
+      <tag name="container.excluded" source="because the class is abstract"/>
+    </service>
+    <service id="App\Notification\OrderNotifier" class="App\Notification\OrderNotifier" autowire="true" autoconfigure="true">
+      <argument type="service" id="App\Notification\EmailNotifier"/>
+      <argument type="service" id="App\Notification\SmsNotifier"/>
+      <argument type="service" id="App\Notification\SmsNotifier"/>
+    </service>
+    <service id="App\Notification\SmsNotifier" class="App\Notification\SmsNotifier" autowire="true" autoconfigure="true"/>
     <service id="App\Repository\ProductRepository" class="App\Repository\ProductRepository" autowire="true" autoconfigure="true">
       <tag name="doctrine.repository_service"/>
       <argument type="service" id="doctrine"/>
@@ -6051,6 +6061,8 @@
       </argument>
     </service>
     <service id="app.mailer" alias="App\Service\Mailer" public="true"/>
+    <service id="App\Notification\NotifierInterface" alias="App\Notification\EmailNotifier"/>
+    <service id="App\Notification\NotifierInterface $smsNotifier" alias="App\Notification\SmsNotifier"/>
     <service id="App\Kernel" alias="kernel" public="true"/>
     <service id="Symfony\Bundle\FrameworkBundle\Controller\ControllerHelper" alias="controller.helper"/>
     <service id="Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface" alias="parameter_bag"/>

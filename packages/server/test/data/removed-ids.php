@@ -1,6 +1,6 @@
 <?php
 
-namespace ContainerSHwcwgr;
+namespace ContainerExwn03u;
 
 return [
     'App\\Controller\\LegacyController' => true,
@@ -13,6 +13,11 @@ return [
     'App\\Form\\ContactType' => true,
     'App\\Form\\PriceType' => true,
     'App\\Form\\ProductType' => true,
+    'App\\Notification\\EmailNotifier' => true,
+    'App\\Notification\\NotifierInterface' => true,
+    'App\\Notification\\NotifierInterface $smsNotifier' => true,
+    'App\\Notification\\OrderNotifier' => true,
+    'App\\Notification\\SmsNotifier' => true,
     'App\\Repository\\ProductRepository' => true,
     'App\\Security\\Voter\\PostVoter' => true,
     'App\\Service\\Catalog' => true,

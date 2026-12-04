@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { DeprecationIndex } from '../index/deprecationIndex';
 import { EntityIndex } from '../index/entityIndex';
 import { RouteIndex, type RouteInfo } from '../index/routeIndex';
 import { type ServiceData, ServiceIndex } from '../index/serviceIndex';
 import { findContainerXml, readContainerXml } from '../sources/services/containerXml';
 import { readRemovedIds } from '../sources/services/removedIds';
+import { deprecationLogFor, findDeprecationLog, readDeprecationLog } from '../sources/deprecations/deprecationLog';
 import { loadStaticServices } from '../sources/services/staticServices';
 import { TemplateIndex } from '../index/templateIndex';
 import { type TranslationLocales, TranslationIndex } from '../index/translationIndex';
@@ -68,6 +70,7 @@ export const WATCHED_GLOBS = [
   '**/config/packages/**',
   '**/config/services*.yaml',
   '**/var/cache/dev/*.xml',
+  '**/var/cache/dev/*Deprecations.log',
   '**/translations/**',
   ...[...new Set([...TEMPLATE_CONFIG_FILES, ...ROUTE_CONFIG_FILES])].map((f) => `**/${f}`),
 ];
@@ -133,6 +136,14 @@ export interface ContextBuildStats {
 /** Les assets (public/, assets/) ne sont pas suivis par le file watcher : relus au plus toutes les… */
 const ASSET_CACHE_MS = 3000;
 
+export interface DeprecationBuildStats {
+  deprecations: number;
+  /** Rattachées à un emplacement du projet. */
+  located: number;
+  logFile: string | undefined;
+  durationMs: number;
+}
+
 export interface RouteBuildStats {
   routes: number;
   complete: boolean;
@@ -168,6 +179,11 @@ export class ProjectState {
   twigReady = false;
   /** Variables globales Twig : `app` et `twig.globals`. */
   twigGlobals: string[] = ['app'];
+
+  /** Dépréciations de la dernière compilation du conteneur. */
+  deprecations = DeprecationIndex.empty();
+  deprecationsReady = false;
+  private deprecationGeneration = 0;
 
   /** Rôles et attributs de sécurité. */
   roles = RoleIndex.empty();
@@ -376,6 +392,43 @@ export class ProjectState {
     // Prototype `App\: { resource: ../src/ }` : un fichier PHP ajouté ou supprimé change la liste.
     if (rel.startsWith('src/') && file.endsWith('.php') && change !== 'changed') return 'static';
     return false;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Dépréciations
+
+  /** Relit le journal des dépréciations du conteneur (à appeler après rebuildServices). */
+  async rebuildDeprecations(parsers: Parsers): Promise<DeprecationBuildStats | undefined> {
+    const generation = ++this.deprecationGeneration;
+    const started = Date.now();
+    const logFile = await findDeprecationLog(this.root, this.container?.file);
+    const logged = logFile ? await readDeprecationLog(logFile) : [];
+    const locator = new ControllerLocator(parsers, (await readComposerInfo(this.root)).psr4);
+    const index = await DeprecationIndex.build(
+      logged,
+      {
+        projectRoot: this.root,
+        dockerWorkdir: this.settings.dockerWorkdir,
+        locate: (cls, method) => (method ? locator.locate(`${cls}::${method}`) : locator.locateClass(cls)),
+        readText: (file) => readFile(file, 'utf8'),
+      },
+      logFile,
+    );
+    if (generation !== this.deprecationGeneration) return undefined;
+    this.deprecations = index;
+    this.deprecationsReady = true;
+    return {
+      deprecations: index.size,
+      located: index.all().filter((e) => e.location).length,
+      logFile,
+      durationMs: Date.now() - started,
+    };
+  }
+
+  /** Le fichier est le journal des dépréciations du conteneur. */
+  deprecationImpact(file: string): boolean {
+    if (/^var\/cache\/dev\/[^/]*Deprecations\.log$/.test(this.rel(file))) return true;
+    return !!this.settings.containerXmlPath && deprecationLogFor(path.resolve(this.root, this.settings.containerXmlPath)) === file;
   }
 
   // -------------------------------------------------------------------------------------------

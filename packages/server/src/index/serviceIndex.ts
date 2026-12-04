@@ -17,6 +17,18 @@ export interface ServiceDefinition {
   source: ServiceSource;
   /** Clé YAML qui déclare le service (ou le prototype `App\:`). */
   declaration?: SourceLocation;
+  /**
+   * Arguments du constructeur dans le conteneur compilé (XML), dans l'ordre : service injecté, ou
+   * undefined pour une autre valeur. Absent si aucun argument n'est un service.
+   */
+  arguments?: ServiceArgument[];
+}
+
+export interface ServiceArgument {
+  /** Clé de l'argument (`$name`, ou index), si le XML la donne. */
+  key?: string;
+  /** Service injecté (`<argument type="service" id="…">`). */
+  service?: string;
 }
 
 export type ParameterValue = string | number | boolean | null | ParameterValue[] | { [key: string]: ParameterValue };
@@ -122,6 +134,21 @@ export class ServiceIndex {
       }
       return def.class ?? (current.includes('\\') ? current : undefined);
     }
+  }
+
+  private byClass: Map<string, ServiceDefinition[]> | undefined;
+
+  /** Définitions (ni alias ni abstraites) dont la classe est `fqcn`. */
+  servicesOfClass(fqcn: string): readonly ServiceDefinition[] {
+    if (!this.byClass) {
+      this.byClass = new Map();
+      for (const def of this.services.values()) {
+        if (def.alias || def.abstract || !def.class) continue;
+        const cls = def.class.replace(/^\\/, '');
+        this.byClass.set(cls, [...(this.byClass.get(cls) ?? []), def]);
+      }
+    }
+    return this.byClass.get(fqcn.replace(/^\\/, '')) ?? [];
   }
 
   /** Noms proposés à la complétion : sans paramètres de compilation (`.x`). */

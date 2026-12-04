@@ -32,6 +32,8 @@ export interface DiagnosticSettings {
   services: boolean;
   /** Champs d'entité inconnus (findBy, DQL du QueryBuilder). */
   doctrine: boolean;
+  /** Dépréciations de la compilation du conteneur (var/cache/dev/*Deprecations.log). */
+  deprecations: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
@@ -43,7 +45,7 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   containerXmlPath: '',
   runConsoleOnStartup: true,
   projectRoot: '',
-  diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true }),
+  diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true }),
   codeLens: true,
 });
 
@@ -78,6 +80,7 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
       translations: bool(diag['translations'], d.diagnostics.translations),
       services: bool(diag['services'], d.diagnostics.services),
       doctrine: bool(diag['doctrine'], d.diagnostics.doctrine),
+      deprecations: bool(diag['deprecations'], d.diagnostics.deprecations),
     },
     codeLens: bool(r['codeLens'], d.codeLens),
   };

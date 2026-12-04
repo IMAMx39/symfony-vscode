@@ -107,6 +107,12 @@ export function readContainerXml(file: string): Promise<ServiceData> {
           tags: [],
           source: 'container',
         };
+      } else if (tag.name === 'argument' && parent === 'service' && current && stack.length === 4) {
+        // container > services > service > argument : argument du constructeur
+        (current.arguments ??= []).push({
+          ...(attrs['key'] ? { key: attrs['key'] } : {}),
+          ...(attrs['type'] === 'service' && attrs['id'] ? { service: attrs['id'] } : {}),
+        });
       } else if (tag.name === 'tag' && parent === 'service' && current && stack.length === 4) {
         // container > services > service > tag
         if (attrs['name']) current.tags.push(attrs['name']);
@@ -146,6 +152,7 @@ export function readContainerXml(file: string): Promise<ServiceData> {
         }
         call = undefined;
       } else if (name === 'service' && current && stack.length === 2) {
+        if (current.arguments && !current.arguments.some((a) => a.service)) delete current.arguments;
         services.set(current.id, current);
         current = undefined;
       } else if (name === 'parameter' && paramFrames.length > 0) {

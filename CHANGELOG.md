@@ -4,6 +4,19 @@ All notable changes to Compass for Symfony are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Deprecations**: deprecations from the last container compilation (`var/cache/dev/*Deprecations.log`) are reported
+  in the project's code and configuration (method or class named in the message, project file, deprecated
+  configuration option), with Docker paths mapped back to the workspace. New `Symfony: Show deprecations` command
+  and `symfony.diagnostics.deprecations` setting.
+- **`Symfony: Go to route from URL`**: finds the routes matching a URL or path (requirements, optional parameters,
+  HTTP method, trailing slash redirects) and opens the controller action.
+- **Injected implementation**: Go to Implementation and hover on a parameter typed with an interface show the
+  service the container injects (compiled arguments, aliases, named aliases, `#[Target]`, `#[Autowire]`).
+
 ## [0.1.0] - 2026-12-01
 
 First public version.
