@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `symfony.accessCodeLens` setting. Hovering a role shows the roles it includes and the roles that grant it.
 - **Injected implementation**: Go to Implementation and hover on a parameter typed with an interface show the
   service the container injects (compiled arguments, aliases, named aliases, `#[Target]`, `#[Autowire]`).
+- **Bundle configuration**: completion, hover and definition of bundle options in `config/packages/*.yaml`
+  (nested options, named entries, list items, allowed values), and unknown options reported. Options come
+  from `config/reference.php` (Symfony 7.4+), otherwise `config:dump-reference`, otherwise a built-in table.
+  `symfony.diagnostics.config` setting.
 - **`Symfony: Show translations`**: translation manager (keys × locales per domain) for the project's catalogues,
   including keys used in the code but missing from every catalogue, with usages, filters and in-place editing
   (minimal change to the YAML or XLIFF catalogue, missing keys and catalogues created, file saved).

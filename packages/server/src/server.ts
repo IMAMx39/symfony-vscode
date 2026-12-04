@@ -39,6 +39,7 @@ import { runConsole } from './console/executor';
 import { assetCompletion, assetDefinition } from './features/assets';
 import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
+import { type ConfigKeyContext, configDiagnostics, configKeyCompletion, configKeyDefinition, configKeyHover } from './features/configKeys';
 import { type DeprecationItem, deprecationDiagnostics, deprecationItems } from './features/deprecations';
 import { injectedImplementation, injectedServiceHover } from './features/injectedService';
 import { matchUrl, parseUrlInput } from './features/urlMatch';
@@ -329,6 +330,8 @@ function projectStatus(p: ProjectState): ProjectStatus {
     entities: p.entities.size,
     usages: p.usages.size,
     deprecations: p.deprecations.size,
+    configExtensions: p.config.extensions.size,
+    configSource: p.config.source,
     console: p.console,
   };
 }
@@ -377,6 +380,30 @@ async function indexServices(project: ProjectState, what: 'all' | 'static' | 'co
   await indexTwig(project);
   await indexContexts(project);
   await indexDeprecations(project);
+  await indexConfig(project, 'startup');
+}
+
+/**
+ * Options des extensions (clés de configuration) : config/reference.php ; sans lui, la console
+ * (dossier approuvé, et au démarrage seulement si runConsoleOnStartup), sinon la table embarquée.
+ */
+async function indexConfig(project: ProjectState, when: 'startup' | 'refresh'): Promise<void> {
+  try {
+    const useConsole = state.consoleAllowed && (when === 'refresh' || project.settings.runConsoleOnStartup);
+    const console = useConsole
+      ? async (args: readonly string[]) => {
+          const result = await runConsole(project.settings, project.root, [...args, '--no-ansi'], { timeoutMs: 60_000 });
+          return { stdout: result.stdout, stderr: result.stderr };
+        }
+      : undefined;
+    const stats = await project.rebuildConfig(console);
+    if (!stats) return;
+    scheduleStatus();
+    connection.console.info(`Config reference indexed: ${stats.extensions} extensions (${stats.source}) in ${stats.durationMs} ms — ${project.root}`);
+    scheduleValidateAll();
+  } catch (err) {
+    connection.console.error(`Config reference indexing failed for ${project.root}: ${errorMessage(err)}`);
+  }
 }
 
 /** Dépréciations de la compilation du conteneur (journal à côté du XML). */
@@ -583,6 +610,17 @@ function twigContextFor(doc: ParsedDocument): TwigContext | undefined {
   };
 }
 
+function configContext(project: ProjectState): ConfigKeyContext {
+  return { projectRoot: project.root, config: project.config };
+}
+
+function withConfig<T>(fn: (ctx: ConfigKeyContext, doc: ParsedDocument, position: Position) => T | null): Provider<T> {
+  return (doc, position) => {
+    const project = doc.grammar === 'yaml' ? projectFor(doc.path) : undefined;
+    return project?.configReady ? fn(configContext(project), doc, position) : null;
+  };
+}
+
 function symfonyContextFor(doc: ParsedDocument): SymfonyContext | undefined {
   const project = projectFor(doc.path);
   if (!project || !state.parsers) return undefined;
@@ -741,6 +779,7 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
     await track(project, indexServices(project, 'all'));
     await track(project, indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' }));
     await track(project, indexUsages(project));
+    await track(project, indexConfig(project, 'refresh'));
     const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
     summaries.push(
       `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
@@ -836,6 +875,7 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       fileUpdates.push(project.updateTwigFile(state.parsers, file, kind).catch(() => false));
     }
 
+    if (project.configImpact(file)) debounce(`config:${project.root}`, 500, () => void track(project, indexConfig(project, 'refresh')));
     if (project.deprecationImpact(file)) debounce(`deprecations:${project.root}`, 500, () => void track(project, indexDeprecations(project)));
 
     const contexts = project.contextImpact(file);
@@ -936,6 +976,7 @@ const completionProviders: Array<Provider<CompletionItem[]>> = [
   withSymfony(roleCompletion),
   withSymfony(eventCompletion),
   withSymfony(assetCompletion),
+  withConfig(configKeyCompletion),
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
   withRoutes(routeParameterCompletion),
@@ -957,6 +998,7 @@ const definitionProviders: Array<Provider<LocationLink[]>> = [
   withDoctrine(doctrineDefinition),
   withForms(formDefinition),
   withTwig(twigDefinition),
+  withConfig(configKeyDefinition),
 ];
 const hoverProviders: Array<Provider<Hover>> = [
   withRoutes(routeHover),
@@ -964,6 +1006,7 @@ const hoverProviders: Array<Provider<Hover>> = [
   withTranslations(translationHover),
   withSymfony(roleHover),
   withServices(injectedServiceHover),
+  withConfig(configKeyHover),
 ];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {
@@ -1098,6 +1141,7 @@ function validate(uri: string): void {
   if (translationCtx) diagnostics.push(...translationDiagnostics(translationCtx, doc));
   if (serviceCtx) diagnostics.push(...serviceDiagnostics(serviceCtx, doc));
   if (project.deprecationsReady && enabled.deprecations) diagnostics.push(...deprecationDiagnostics(project.deprecations, doc.path));
+  if (project.configReady && enabled.config && doc.grammar === 'yaml') diagnostics.push(...configDiagnostics(configContext(project), doc));
 
   const doctrineCtx = doc.grammar === 'php' && project.entitiesReady && enabled.doctrine ? doctrineContextFor(doc) : undefined;
   if (!doctrineCtx || doctrineCtx.entities.size === 0) {

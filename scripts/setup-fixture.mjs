@@ -7,7 +7,7 @@
 // Prérequis : PHP >= 8.2 et Composer dans le PATH.
 // Usage : npm run fixture:setup
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,5 +179,24 @@ const builtinEventsFile = path.join(repo, 'packages/server/src/sources/events/bu
 mkdirSync(path.dirname(builtinEventsFile), { recursive: true });
 writeFileSync(builtinEventsFile, JSON.stringify(builtinEvents, null, 2) + '\n');
 console.log(`Table de repli : ${Object.keys(builtinEvents).length} événements des classes *Events → ${path.relative(repo, builtinEventsFile)}`);
+
+// Clés de configuration : config:dump-reference de chaque extension (oracle des tests et données du
+// lecteur de la console), et table de repli = formes du config/reference.php de la fixture (Symfony 7.4).
+const dumpDir = path.join(dataDir, 'dump-reference');
+mkdirSync(dumpDir, { recursive: true });
+// Sans argument, la commande écrit la liste des extensions sur stderr.
+const aliasTable = spawnSync('php', ['bin/console', 'config:dump-reference', '--no-ansi'], { cwd: fixture, encoding: 'utf8' }).stderr;
+const aliases = [...aliasTable.matchAll(/^\s+\w+Bundle\s+(\w+)\s*$/gm)].map((m) => m[1]);
+for (const alias of aliases) {
+  writeFileSync(path.join(dumpDir, `${alias}.yaml`), run('php', ['bin/console', 'config:dump-reference', alias, '--format=yaml', '--no-ansi'], true));
+}
+console.log(`Données figées : config:dump-reference (${aliases.join(', ')}) → ${path.relative(repo, dumpDir)}/`);
+const reference = readFileSync(path.join(fixture, 'config/reference.php'), 'utf8');
+const shapes = [...reference.matchAll(/\/\*\*[\s\S]*?\*\//g)].map((m) => m[0]).find((c) => c.includes('@psalm-type ConfigType'));
+if (!shapes) throw new Error('config/reference.php : formes introuvables');
+const builtinConfigFile = path.join(repo, 'packages/server/src/sources/config/builtinConfigReference.json');
+mkdirSync(path.dirname(builtinConfigFile), { recursive: true });
+writeFileSync(builtinConfigFile, JSON.stringify({ source: 'fixtures/symfony-app/config/reference.php', shapes }, null, 2) + '\n');
+console.log(`Table de repli : formes de config/reference.php → ${path.relative(repo, builtinConfigFile)}`);
 
 console.log('Fixture prête :', fixture);

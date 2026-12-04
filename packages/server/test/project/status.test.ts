@@ -16,6 +16,8 @@ const base: ProjectStatus = {
   entities: 2,
   usages: 57,
   deprecations: 0,
+  configExtensions: 6,
+  configSource: 'reference',
   console: { state: 'ok' },
 };
 
@@ -29,6 +31,7 @@ describe('formatStatus', () => {
     expect(text).toContain('10 clés de traduction (locale par défaut : fr)');
     expect(text).toContain('2 entités Doctrine');
     expect(text).toContain('57 usages (références inverses)');
+    expect(text).toContain('6 extensions configurables (config/reference.php)');
     expect(text).toContain('bin/console : OK');
     expect(text).toContain('Mémoire du serveur : 42 Mo');
   });

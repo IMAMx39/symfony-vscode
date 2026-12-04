@@ -1,0 +1,20 @@
+# Default configuration for extension with alias: "twig_component"
+twig_component:
+    defaults:
+
+        # Prototype
+        namespace:
+            template_directory:   components
+            name_prefix:          ''
+
+    # Defaults to `components`
+    anonymous_template_directory: ~
+
+    # Enables the profiler for Twig Component
+    profiler:
+        enabled:              '%kernel.debug%'
+
+        # Collect components instances
+        collect_components:   true
+    controllers_json:     null # Deprecated (Since symfony/ux-twig-component 2.18: The "twig_component.controllers_json" config option is deprecated, and will be removed in 3.0.)
+

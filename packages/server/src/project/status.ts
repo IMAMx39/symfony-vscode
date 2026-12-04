@@ -21,6 +21,9 @@ export interface ProjectStatus {
   usages: number;
   /** Dépréciations de la dernière compilation du conteneur. */
   deprecations: number;
+  /** Extensions dont les options de configuration sont connues, et leur source. */
+  configExtensions: number;
+  configSource: 'reference' | 'console' | 'builtin';
   console: { state: ConsoleState; message?: string };
 }
 
@@ -39,6 +42,12 @@ const CONSOLE_TEXT: Record<ConsoleState, string> = {
   disabled: 'désactivé (symfony.runConsoleOnStartup)',
 };
 
+const CONFIG_SOURCE_TEXT: Record<ProjectStatus['configSource'], string> = {
+  reference: 'config/reference.php',
+  console: 'config:dump-reference',
+  builtin: 'table embarquée, sans diagnostic : Symfony 7.4+ ou console nécessaires',
+};
+
 function projectLines(p: ProjectStatus): string[] {
   const routes =
     p.routeSource === 'debug:router' ? 'debug:router' : `analyse statique${p.routesComplete ? '' : ', incomplète'}`;
@@ -53,6 +62,7 @@ function projectLines(p: ProjectStatus): string[] {
     `  ${p.entities} entités Doctrine`,
     `  ${p.usages} usages (références inverses)`,
     `  ${p.deprecations} dépréciation(s) à la compilation du conteneur`,
+    `  ${p.configExtensions} extensions configurables (${CONFIG_SOURCE_TEXT[p.configSource]})`,
     `  bin/console : ${consoleText}`,
   ];
 }

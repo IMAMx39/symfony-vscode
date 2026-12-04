@@ -1,0 +1,8 @@
+# Default configuration for extension with alias: "stimulus"
+stimulus:
+    controller_paths:
+
+        # Default:
+        - '%kernel.project_dir%/assets/controllers'
+    controllers_json:     '%kernel.project_dir%/assets/controllers.json'
+

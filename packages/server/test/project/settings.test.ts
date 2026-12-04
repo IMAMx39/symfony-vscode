@@ -27,10 +27,10 @@ describe('normalizeSettings', () => {
 
   it('racine du projet et familles de diagnostics (objet imbriqué, comme getConfiguration)', () => {
     expect(DEFAULT_SETTINGS.projectRoot).toBe('');
-    expect(DEFAULT_SETTINGS.diagnostics).toEqual({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true });
-    const s = normalizeSettings({ projectRoot: ' backend ', diagnostics: { translations: false, routes: 'non', doctrine: false, deprecations: false } });
+    expect(DEFAULT_SETTINGS.diagnostics).toEqual({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true, config: true });
+    const s = normalizeSettings({ projectRoot: ' backend ', diagnostics: { translations: false, routes: 'non', doctrine: false, deprecations: false, config: false } });
     expect(s.projectRoot).toBe('backend');
-    expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false, services: true, doctrine: false, deprecations: false });
+    expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false, services: true, doctrine: false, deprecations: false, config: false });
   });
 
   it('CodeLens activés par défaut, désactivables', () => {

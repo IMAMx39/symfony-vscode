@@ -186,6 +186,12 @@
           "scope": "resource",
           "description": "Afficher les dépréciations de la dernière compilation du conteneur (var/cache/dev/*Deprecations.log) dans le code et la configuration du projet."
         },
+        "symfony.diagnostics.config": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Signaler les options de configuration inconnues dans config/packages/ (seulement si config/reference.php ou bin/console décrit les bundles du projet)."
+        },
         "symfony.codeLens": {
           "type": "boolean",
           "default": true,

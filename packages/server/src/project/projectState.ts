@@ -41,6 +41,8 @@ import { loadConsoleRoutes } from '../sources/routing/consoleRoutes';
 import { ControllerLocator } from '../sources/routing/controllerLocator';
 import { type StaticRoutes, importsCovering, loadStaticRoutes, parseAttributeFile } from '../sources/routing/staticRoutes';
 import { discoverTemplateRoots } from '../sources/templateRoots';
+import { type ConfigConsole, loadConfigReference } from '../sources/config/configReference';
+import { type ConfigReference, emptyConfigReference } from '../sources/config/configTree';
 import { type CatalogueFile, parseCatalogueFileName, readCatalogueFile } from '../sources/translations/catalogues';
 import { type TranslationConfig, readTranslationConfig } from '../sources/translations/translationConfig';
 import { isUsageFile } from '../sources/usages/usageFiles';
@@ -72,6 +74,7 @@ export const WATCHED_GLOBS = [
   '**/config/services*.yaml',
   '**/var/cache/dev/*.xml',
   '**/var/cache/dev/*Deprecations.log',
+  '**/config/reference.php',
   '**/translations/**',
   ...[...new Set([...TEMPLATE_CONFIG_FILES, ...ROUTE_CONFIG_FILES])].map((f) => `**/${f}`),
 ];
@@ -182,6 +185,9 @@ export class ProjectState {
   twigGlobals: string[] = ['app'];
 
   /** Dépréciations de la dernière compilation du conteneur. */
+  config: ConfigReference = emptyConfigReference();
+  configReady = false;
+  private configGeneration = 0;
   deprecations = DeprecationIndex.empty();
   deprecationsReady = false;
   private deprecationGeneration = 0;
@@ -429,6 +435,24 @@ export class ProjectState {
   }
 
   /** Le fichier est le journal des dépréciations du conteneur. */
+  // -------------------------------------------------------------------------------------------
+  // Clés de configuration
+
+  /** Options des extensions : config/reference.php, sinon console (si fournie), sinon table embarquée. */
+  async rebuildConfig(console?: ConfigConsole): Promise<{ extensions: number; source: string; durationMs: number } | undefined> {
+    const generation = ++this.configGeneration;
+    const started = Date.now();
+    const config = await loadConfigReference(this.root, console);
+    if (generation !== this.configGeneration) return undefined;
+    this.config = config;
+    this.configReady = true;
+    return { extensions: config.extensions.size, source: config.source, durationMs: Date.now() - started };
+  }
+
+  configImpact(file: string): boolean {
+    return this.rel(file) === 'config/reference.php';
+  }
+
   deprecationImpact(file: string): boolean {
     if (/^var\/cache\/dev\/[^/]*Deprecations\.log$/.test(this.rel(file))) return true;
     return !!this.settings.containerXmlPath && deprecationLogFor(path.resolve(this.root, this.settings.containerXmlPath)) === file;

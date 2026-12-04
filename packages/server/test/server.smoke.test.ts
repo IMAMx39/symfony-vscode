@@ -1021,6 +1021,45 @@ describe('serveur LSP : gestionnaire de traductions (jalon 14)', () => {
   });
 });
 
+describe('serveur LSP : clés de configuration (jalon 15)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('complétion, survol et option inconnue dans config/packages/ (config/reference.php)', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Config reference indexed: 6 extensions \(reference\)/);
+    const file = path.join(fixtureRoot, 'config/packages/framework.yaml');
+    const text = 'framework:\n    secrett: x\n    http_cache:\n        trace_level: short\n    \n';
+    const uri = await open(s, file, 'yaml', text);
+
+    const diagnostics = await s.waitForDiagnostics(uri, (d) => d.some((x) => x.code === 'config-unknown-option'));
+    expect(diagnostics.filter((d) => d.code === 'config-unknown-option').map((d) => d.message)).toEqual([
+      'Option inconnue « secrett » sous « framework » : vouliez-vous dire « secret » ?',
+    ]);
+    const completion = await s.connection.sendRequest(CompletionRequest.type, { textDocument: { uri }, position: { line: 4, character: 4 } });
+    const items = Array.isArray(completion) ? completion : (completion?.items ?? []);
+    expect(items.map((i) => i.label)).toEqual(expect.arrayContaining(['http_method_override', 'router', 'session']));
+    expect(items.map((i) => i.label)).not.toContain('http_cache');
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 3, character: 12 } });
+    expect((hover?.contents as MarkupContent).value).toContain('Valeurs : `none`, `short`, `full`');
+  });
+});
+
 async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {
   const started = Date.now();
   for (;;) {
