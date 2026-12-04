@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offsetAt, positionAt, twigCursorContext } from '../../src/parsing/twigScan';
+import { offsetAt, parseChain, positionAt, twigCursorContext } from '../../src/parsing/twigScan';
 
 /** Contexte au marqueur `|` du texte (le marqueur est retiré ; `¦` représente un vrai `|`). */
 function at(textWithCursor: string) {
@@ -49,7 +49,9 @@ describe('twigCursorContext', () => {
   });
 
   it('none : attribut, clé de hash, opérateur attendu, noms déclarés, nom de balise', () => {
-    expect(at('{{ user.na‸ }}')).toBe('none');
+    expect(at('{{ path("x").na‸ }}')).toBe('none');
+    expect(at('{{ 1.‸ }}')).toBe('none');
+    expect(at('{{ items[0].‸ }}')).toBe('none');
     expect(at("{{ path('x', {sl‸}) }}")).toBe('none');
     expect(at('{{ {a: 1, b‸: 2} }}')).toBe('none');
     expect(at('{{ x i‸ }}')).toBe('none');
@@ -78,5 +80,35 @@ describe('twigCursorContext', () => {
     const text = 'a\r\n{{ x|\r\nup }}';
     expect(positionAt(text, offsetAt(text, { line: 2, character: 2 }))).toEqual({ line: 2, character: 2 });
     expect(at('<div>\r\n  {{ x|lo‸ }}\r\n</div>')).toEqual(['filter', 'lo', 'lo']);
+  });
+});
+
+describe('attribut après `.` : chaîne qui précède', () => {
+  const member = (textWithCursor: string) => {
+    const offset = textWithCursor.indexOf('‸');
+    const c = twigCursorContext(textWithCursor.replace('‸', ''), offset);
+    return c?.kind === 'member' ? [c.chain, c.prefix] : c?.kind;
+  };
+
+  it('variable, attributs, appels, filtres', () => {
+    expect(member('{{ user.na‸ }}')).toEqual([['user'], 'na']);
+    expect(member('{{ product.category.‸ }}')).toEqual([['product', 'category'], '']);
+    expect(member("{{ a.b(1, 'x').c.‸ }}")).toEqual([['a', 'b', 'c'], '']);
+    expect(member('{{ items¦first.‸ }}'.replace('¦', '|'))).toEqual([['items', '|first'], '']);
+    expect(member('{{ items¦slice(1, 2)¦first.na‸ }}'.replaceAll('¦', '|'))).toEqual([['items', '|slice', '|first'], 'na']);
+    expect(member('{% if a and b.‸ %}')).toEqual([['b'], '']);
+    expect(member('{% for p in category.products.‸ %}')).toEqual([['category', 'products'], '']);
+  });
+
+  it('parseChain : expression complète', () => {
+    expect(parseChain('product.category')).toEqual(['product', 'category']);
+    expect(parseChain(' items|first ')).toEqual(['items', '|first']);
+    expect(parseChain("a.getB(c, 'd').e")).toEqual(['a', 'getB', 'e']);
+    expect(parseChain('items|default(other)')).toEqual(['items', '|default']);
+    expect(parseChain('a ~ b')).toBeUndefined();
+    expect(parseChain('a and b')).toBeUndefined();
+    expect(parseChain("'x'")).toBeUndefined();
+    expect(parseChain('[a, b]')).toBeUndefined();
+    expect(parseChain('foo(a).b')).toBeUndefined();
   });
 });

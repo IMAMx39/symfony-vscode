@@ -49,6 +49,8 @@ describe('TemplateIndex sur la fixture', () => {
       'home/components.html.twig',
       'home/index.html.twig',
       'macros/forms.html.twig',
+      'shop/_card.html.twig',
+      'shop/show.html.twig',
       '@Admin/dashboard.html.twig',
       '@Admin/layout.html.twig',
     ]);

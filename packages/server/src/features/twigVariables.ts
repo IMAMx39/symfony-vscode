@@ -12,7 +12,9 @@ import type { TemplateVariable } from '../index/usageIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { literalKeys, twigPositional } from '../parsing/literalKeys';
 import { isStringNode, stringNodeReference } from '../parsing/stringReferences';
+import { parseChain } from '../parsing/twigScan';
 import { argument, phpArguments } from '../sources/php/phpArguments';
+import { type ValueExpr, phpValueExpression } from '../sources/php/valueExpressions';
 
 export type { TemplateVariable };
 
@@ -33,9 +35,36 @@ function keyRange(node: Node): Range {
   return nodeRange(node);
 }
 
-function variablesOf(literal: Node | undefined): TemplateVariable[] | undefined {
+/** Valeur associée à une clé de littéral : `'a' => valeur` (PHP), `a: valeur` ou `{a}` (Twig). */
+function valueOfKey(key: Node): Node | undefined {
+  if (key.type === 'hash_key') {
+    const value = key.nextNamedSibling;
+    return value?.type === 'hash_value' ? (value.namedChildren[0] ?? undefined) : undefined;
+  }
+  if (key.type === 'hash_value') return key.namedChildren[0] ?? undefined; // raccourci `{slug}`
+  const element = key.parent;
+  const value = element?.type === 'array_element_initializer' ? element.namedChildren.at(-1) : undefined;
+  return value && value.id !== key.id ? value : undefined;
+}
+
+type ValueTyper = (value: Node) => ValueExpr | undefined;
+
+const phpTyper: ValueTyper = (value) => phpValueExpression(value);
+
+function twigTyper(doc: ParsedDocument): ValueTyper {
+  return (value) => {
+    const chain = doc.path ? parseChain(value.text) : undefined;
+    return chain ? { kind: 'twig', path: doc.path!, offset: value.startIndex, chain } : undefined;
+  };
+}
+
+function variablesOf(literal: Node | undefined, typer: ValueTyper): TemplateVariable[] | undefined {
   const keys = literal ? literalKeys(literal) : undefined;
-  return keys?.keys.map((k) => ({ name: k.name, range: keyRange(k.node) }));
+  return keys?.keys.map((k) => {
+    const value = valueOfKey(k.node);
+    const type = value ? typer(value) : undefined;
+    return { name: k.name, range: keyRange(k.node), ...(type ? { type } : {}) };
+  });
 }
 
 /** Méthodes dont le tableau de variables est le 3e argument : (vue, bloc, paramètres). */
@@ -86,31 +115,31 @@ function phpVariables(stringNode: Node): TemplateVariable[] | undefined {
     let method: Node | null = owner.parent;
     while (method && method.type !== 'method_declaration' && method.type !== 'function_definition') method = method.parent;
     if (!method) return undefined;
-    const vars = returnedArrays(method).flatMap((a) => variablesOf(a) ?? []);
+    const vars = returnedArrays(method).flatMap((a) => variablesOf(a, phpTyper) ?? []);
     return vars;
   }
   if (owner.type !== 'member_call_expression' && owner.type !== 'nullsafe_member_call_expression') return undefined;
   const method = owner.childForFieldName('name')?.text ?? '';
-  if (method === 'htmlTemplate' || method === 'textTemplate') return variablesOf(emailContext(owner));
+  if (method === 'htmlTemplate' || method === 'textTemplate') return variablesOf(emailContext(owner), phpTyper);
   const parsed = phpArguments(args);
   const literal = BLOCK_RENDERERS.has(method) ? argument(parsed, 2, 'parameters') : (parsed.named.get('parameters') ?? parsed.named.get('context') ?? parsed.positional[1]);
-  return variablesOf(literal);
+  return variablesOf(literal, phpTyper);
 }
 
-function twigVariables(stringNode: Node): TemplateVariable[] | undefined {
+function twigVariables(doc: ParsedDocument, stringNode: Node): TemplateVariable[] | undefined {
   // include('x', {…})
   let node: Node | null = stringNode;
   while (node && node.type !== 'tag_statement' && node.type !== 'function_call') node = node.parent;
   if (!node) return undefined;
   if (node.type === 'function_call') {
     if (node.childForFieldName('name')?.text !== 'include' && node.namedChildren[0]?.text !== 'include') return undefined;
-    return variablesOf(twigPositional(node.namedChildren.find((c) => c?.type === 'arguments'))[1]);
+    return variablesOf(twigPositional(node.namedChildren.find((c) => c?.type === 'arguments'))[1], twigTyper(doc));
   }
   // {% include 'x' with {…} %}, {% embed 'x' with {…} %}
   const tag = node.namedChildren.find((c) => c?.type === 'tag')?.text;
   if (tag !== 'include' && tag !== 'embed') return undefined;
   const hash = node.namedChildren.find((c) => c?.type === 'hash');
-  return hash ? variablesOf(hash) : [];
+  return hash ? variablesOf(hash, twigTyper(doc)) : [];
 }
 
 /**
@@ -119,7 +148,7 @@ function twigVariables(stringNode: Node): TemplateVariable[] | undefined {
  */
 export function templateCallVariables(doc: ParsedDocument, stringNode: Node): TemplateVariable[] | undefined {
   if (doc.grammar === 'php') return phpVariables(stringNode);
-  if (doc.grammar === 'twig') return twigVariables(stringNode);
+  if (doc.grammar === 'twig') return twigVariables(doc, stringNode);
   return undefined;
 }
 
@@ -132,6 +161,11 @@ export interface LocalVariable {
   name: string;
   kind: LocalVariableKind;
   range: Range;
+  /**
+   * Valeur, quand c'est une chaîne d'attributs : `{% set x = a.b %}`, élément de
+   * `{% for x in a.b %}` (`element`). `offset` : début de la balise (portée de `a`).
+   */
+  value?: { chain: string[]; element: boolean; offset: number };
 }
 
 export interface LocalScope {
@@ -154,6 +188,12 @@ function childrenBefore(node: Node, stop: string): Node[] {
   return out;
 }
 
+/** Chaîne d'attributs écrite après le premier enfant de texte `after` (`=`, `in`) de la balise. */
+function chainAfter(doc: ParsedDocument, statement: Node, after: string): string[] | undefined {
+  const marker = statement.children.find((c) => c?.text === after);
+  return marker ? parseChain(doc.text.slice(marker.endIndex, statement.endIndex)) : undefined;
+}
+
 function isBefore(node: Node, offset: number): boolean {
   return node.startIndex < offset;
 }
@@ -171,13 +211,20 @@ export function localVariables(doc: ParsedDocument, offset: number): LocalScope 
     if (!statement) continue;
     const current = frames.at(-1)?.variables ?? global;
     switch (statement.type) {
-      case 'assignment_statement':
-        current.push(...names(childrenBefore(statement, '=').filter((c) => c.type === 'variable'), 'set'));
+      case 'assignment_statement': {
+        const vars = names(childrenBefore(statement, '=').filter((c) => c.type === 'variable'), 'set');
+        const chain = vars.length === 1 ? chainAfter(doc, statement, '=') : undefined;
+        if (chain) vars[0]!.value = { chain, element: false, offset: directive.startIndex };
+        current.push(...vars);
         break;
+      }
       case 'for_statement': {
         // Les variables de boucle n'existent qu'une fois la balise fermée.
         if (directive.endIndex > offset) break;
         const vars = names(childrenBefore(statement, 'in').filter((c) => c.type === 'variable'), 'for');
+        // `{% for v in x %}`, `{% for k, v in x %}` : v est un élément de x.
+        const chain = chainAfter(doc, statement, 'in');
+        if (chain && vars.length > 0) vars.at(-1)!.value = { chain, element: true, offset: directive.startIndex };
         frames.push({ kind: 'for', variables: [...vars, { name: 'loop', kind: 'loop', range: nodeRange(statement.namedChildren[0] ?? statement) }] });
         break;
       }

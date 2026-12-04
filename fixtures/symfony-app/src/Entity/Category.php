@@ -25,4 +25,15 @@ class Category
     {
         $this->products = new ArrayCollection();
     }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    /** @return Collection<int, Product> */
+    public function getProducts(): Collection
+    {
+        return $this->products;
+    }
 }

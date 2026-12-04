@@ -12,6 +12,7 @@ import type { TwigCallable, TwigCallableKind } from '../sources/twig/twigExtensi
 import { blockFunctionCompletion, blockTagCompletion } from './twigBlocks';
 import { componentCompletion } from './twigComponents';
 import { type TwigContext, documentTemplateNames } from './twigContext';
+import { memberCompletion } from './twigMembers';
 import { type LocalVariableKind, localVariables } from './twigVariables';
 
 /** `|` : filtres. `<twig:` se complète à la frappe du nom (`:` serait trop fréquent dans les hashes). */
@@ -120,6 +121,8 @@ export async function twigCompletion(ctx: TwigContext, doc: ParsedDocument, posi
       return callableItems(ctx, 'test', context.range);
     case 'block':
       return blockTagCompletion(ctx, doc, position, context.range);
+    case 'member':
+      return memberCompletion(ctx, doc, offset, context);
     case 'expression': {
       const variables = visibleVariables(ctx, doc, offset).map(
         (v, i): CompletionItem => ({

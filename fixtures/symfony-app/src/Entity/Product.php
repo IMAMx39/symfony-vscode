@@ -40,4 +40,34 @@ class Product
     {
         return $this->name;
     }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function getPrice(): Money
+    {
+        return $this->price;
+    }
+
+    public function getCategory(): ?Category
+    {
+        return $this->category;
+    }
+
+    public function isAvailable(): bool
+    {
+        return true;
+    }
+
+    public function hasDescription(): bool
+    {
+        return null !== $this->description;
+    }
 }

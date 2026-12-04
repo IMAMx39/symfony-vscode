@@ -682,7 +682,7 @@ describe('serveur LSP : références inverses et CodeLens (jalon 7)', () => {
 
     const base = await openFixture(session, 'templates/base.html.twig', 'twig');
     const baseLenses = (await session.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: base } })) ?? [];
-    expect(baseLenses.map((l) => l.command?.title)).toEqual(['5 usages']);
+    expect(baseLenses.map((l) => l.command?.title)).toEqual(['6 usages']);
   });
 
   it('symfony.codeLens = false : aucun CodeLens', async () => {
@@ -1057,6 +1057,44 @@ describe('serveur LSP : clés de configuration (jalon 15)', () => {
     expect(items.map((i) => i.label)).not.toContain('http_cache');
     const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 3, character: 12 } });
     expect((hover?.contents as MarkupContent).value).toContain('Valeurs : `none`, `short`, `full`');
+  });
+});
+
+describe('serveur LSP : propriétés des objets dans Twig (jalon 16)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('complétion après `.`, survol et définition (type transmis par le contrôleur)', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Doctrine entities indexed/);
+    await s.waitForLog(/Indexing complete/);
+    const file = path.join(fixtureRoot, 'templates/shop/show.html.twig');
+    const original = readFileSync(file, 'utf8');
+    const text = original.replace('{% endblock %}', '{{ product.category. }}\n{% endblock %}');
+    const uri = await open(s, file, 'twig', text);
+    const line = text.split('\n').findIndex((l) => l.includes('{{ product.category. }}'));
+    expect(await completionLabels(s, uri, line, '{{ product.category.'.length)).toEqual(['name', 'products']);
+
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line, character: 14 } });
+    expect((hover?.contents as MarkupContent).value).toContain('public function getCategory(): ?Category');
+    const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line, character: 14 } });
+    const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
+    expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Entity/Product.php']);
   });
 });
 

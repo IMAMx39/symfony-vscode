@@ -89,6 +89,13 @@ export class EntityIndex {
     return this.entity(entity)?.fields.find((f) => f.name === name);
   }
 
+  /** Repository déclaré par une entité (`repositoryClass`), s'il y en a un. */
+  repositoryFor(entity: string): string | undefined {
+    const fqcn = entity.replace(/^\\/, '');
+    for (const [repository, managed] of this.repositories) if (managed === fqcn) return repository;
+    return undefined;
+  }
+
   /** Entité gérée par un repository (`#[ORM\Entity(repositoryClass: …)]`). */
   entityForRepository(repository: string): string | undefined {
     return this.repositories.get(repository.replace(/^\\/, ''));

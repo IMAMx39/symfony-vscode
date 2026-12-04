@@ -9,4 +9,9 @@ final class Alert
 {
     public string $type = 'success';
     public string $message;
+
+    public function getIconClass(): string
+    {
+        return 'icon-'.$this->type;
+    }
 }

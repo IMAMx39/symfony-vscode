@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import type { Range } from 'vscode-languageserver';
+import type { ValueExpr } from '../sources/php/valueExpressions';
 
 export type UsageKind = 'template' | 'route' | 'translation' | 'service' | 'parameter';
 
@@ -12,6 +13,8 @@ export interface TemplateVariable {
   name: string;
   /** Plage du nom (clé du tableau ou du hash, guillemets exclus). */
   range: Range;
+  /** Type de la valeur transmise, résolu à la demande (features/twigTypes.ts). */
+  type?: ValueExpr;
 }
 
 export interface Usage {

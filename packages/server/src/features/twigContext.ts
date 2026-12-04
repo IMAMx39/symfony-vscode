@@ -10,6 +10,7 @@ import type { UsageIndex } from '../index/usageIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
 import { pathToUri } from '../project/uri';
+import type { TypeContext } from './twigTypes';
 
 export interface TwigContext {
   parsers: Parsers;
@@ -23,6 +24,8 @@ export interface TwigContext {
   globals: readonly string[];
   /** Texte d'un fichier : celui de l'éditeur s'il est ouvert, sinon celui du disque. */
   readText(file: string): Promise<string>;
+  /** Classes PHP et entités : types des variables (propriétés des objets). Absent : pas de types. */
+  types?: TypeContext;
 }
 
 /** Noms logiques du document (un template peut en avoir plusieurs : `admin/x`, `@Admin/x`). */

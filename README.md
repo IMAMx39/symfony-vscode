@@ -43,6 +43,9 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Template names in PHP and Twig (`render()`, `#[Template]`, `include`, `extends`, `embed`,
   `@Bundle/` namespaces): completion, go to definition, diagnostics, and a quick fix to create a missing template.
 - Parent blocks in `{% block %}`, and variables passed by controllers, `include … with`, `set`, `for` and macros.
+- Object properties after a dot (`product.category.name`): completion, hover and go to definition, from the types
+  of the variables (typed controller arguments, `new`, repository `find*()` calls, return types and docblocks such
+  as `Collection<int, Product>`, Doctrine associations), through `for`, `set`, `include … with` and `|first`.
 - Filters, functions and tests from Twig, bundles and your own extensions (classic or attribute-based),
   with their signatures.
 - Symfony UX Twig components: `<twig:Alert>`, `component('…')`, `{% component %}` and their props.
@@ -169,6 +172,8 @@ Paths reported by the container are mapped back to your workspace through `symfo
 
 - Only static values are understood: a template, route or key built from variables is ignored.
 - Variables are not propagated from child templates or from templates that include the current one.
+- Object types are inferred without a full PHP type analysis: values built by helper functions, generics other
+  than collections (`@template`) and magic `__get()`/`__call()` members are not followed.
 - Diagnostics that need a complete picture (unknown routes or services) are only reported when the
   corresponding index is complete, for example when the compiled container is available.
 - Deprecations come from the last container compilation: runtime deprecations (`var/log/dev.log`) are not read,

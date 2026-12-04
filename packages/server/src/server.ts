@@ -79,6 +79,7 @@ import { type TranslationEditRequest, type TranslationTable, type TranslationTab
 import { TWIG_TRIGGER_CHARACTERS, twigCompletion } from './features/twigCompletion';
 import type { TwigContext } from './features/twigContext';
 import { twigDefinition } from './features/twigDefinition';
+import { twigHover } from './features/twigMembers';
 import type { TranslationContext } from './features/translationReferences';
 import type { Usage } from './index/usageIndex';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
@@ -607,6 +608,7 @@ function twigContextFor(doc: ParsedDocument): TwigContext | undefined {
     components: project.components,
     globals: project.twigGlobals,
     readText,
+    ...(project.members ? { types: { members: project.members, entities: project.entities, repositories: project.repositories } } : {}),
   };
 }
 
@@ -858,6 +860,7 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       fileUpdates.push(project.updateRouteFile(state.parsers, file, kind).catch(() => false));
     }
 
+    if (file.endsWith('.php')) project.members?.fileChanged(file);
     if (project.entityImpact(file) === 'rebuild') debounce(`entities:${project.root}`, 300, () => void track(project, indexEntities(project)));
     else if (file.endsWith('.php')) project.resetForms();
 
@@ -1007,6 +1010,7 @@ const hoverProviders: Array<Provider<Hover>> = [
   withSymfony(roleHover),
   withServices(injectedServiceHover),
   withConfig(configKeyHover),
+  withTwig(twigHover),
 ];
 
 function parsedDocument(uri: string): ParsedDocument | undefined {

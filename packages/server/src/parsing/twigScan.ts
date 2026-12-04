@@ -15,7 +15,12 @@ export type TwigCursorContext =
   | { kind: 'expression'; prefix: string; range: Range; tag: string | undefined }
   /** Nom de bloc dans `{% block | %}`. */
   | { kind: 'block'; prefix: string; range: Range }
-  /** Dans une directive, mais ailleurs (attribut après `.`, clé de hash, chaîne, commentaire…). */
+  /**
+   * Attribut après `.` : `chain` = expression qui précède (variable, attributs, filtres `|f`),
+   * ex. `product.category.` → ['product', 'category'] ; `items|first.` → ['items', '|first'].
+   */
+  | { kind: 'member'; chain: string[]; prefix: string; range: Range }
+  /** Dans une directive, mais ailleurs (attribut d'une expression complexe, clé de hash, chaîne, commentaire…). */
   | { kind: 'none' };
 
 interface Token {
@@ -170,7 +175,10 @@ function classify(directive: string, allTokens: Token[], stack: string[], text: 
   if (stack.length > 0 && openedHashAwaitsKey(tokens, stack)) return { kind: 'none' };
   const prev = tokens.at(-1);
   const prevPrev = tokens.at(-2);
-  if (prev?.text === '.' && prev.type === 'punct') return { kind: 'none' };
+  if (prev?.text === '.' && prev.type === 'punct') {
+    const chain = chainBefore(tokens, tokens.length - 1);
+    return chain ? { kind: 'member', chain, prefix, range: range() } : { kind: 'none' };
+  }
   if (prev?.text === '|' && prev.type === 'punct') return { kind: 'filter', prefix, range: range() };
   if (prev?.type === 'name' && (prev.text === 'is' || (prev.text === 'not' && prevPrev?.text === 'is'))) {
     return { kind: 'test', prefix, range: range() };
@@ -193,6 +201,79 @@ function classify(directive: string, allTokens: Token[], stack: string[], text: 
   // Après un opérande (`{{ x |`), on tape un opérateur, pas une expression.
   if (prev && isOperand(prev)) return { kind: 'none' };
   return { kind: 'expression', prefix, range: range(), tag };
+}
+
+/**
+ * Chaîne d'attributs terminée juste avant le jeton `end` (un `.`) : `a.b(…).c|f` →
+ * ['a', 'b', 'c', '|f'] ; undefined si sa tête n'est pas une variable (appel de fonction,
+ * littéral, sous-expression, indice `[…]`).
+ */
+function chainBefore(tokens: Token[], end: number): string[] | undefined {
+  const segments: string[] = [];
+  let i = end - 1;
+  for (;;) {
+    let called = false;
+    if (tokens[i]?.text === ')' && tokens[i]!.type === 'punct') {
+      // Arguments d'un appel : jusqu'à la parenthèse ouvrante correspondante.
+      let depth = 0;
+      for (; i >= 0; i--) {
+        const t = tokens[i]!;
+        if (t.type !== 'punct') continue;
+        if (t.text === ')') depth++;
+        else if (t.text === '(' && --depth === 0) break;
+      }
+      i--;
+      called = true;
+    }
+    const name = tokens[i];
+    if (name?.type !== 'name') return undefined;
+    const before = tokens[i - 1];
+    if (before?.type === 'punct' && before.text === '.') {
+      segments.push(name.text);
+      i -= 2;
+      continue;
+    }
+    if (before?.type === 'punct' && before.text === '|') {
+      segments.push(`|${name.text}`);
+      i -= 2;
+      // L'opérande du filtre se termine par un nom ou une parenthèse : on continue.
+      continue;
+    }
+    if (called || EXPRESSION_KEYWORDS.has(name.text)) return undefined;
+    segments.push(name.text);
+    return segments.reverse();
+  }
+}
+
+/**
+ * Chaîne d'attributs d'une expression Twig complète (`product.category`, `items|first`,
+ * `a.getB(1)`) ; undefined pour toute autre expression.
+ */
+export function parseChain(expression: string): string[] | undefined {
+  const text = expression.trim();
+  if (text === '') return undefined;
+  const scan = scanDirective(`${text} }}`, 0, '}}', Number.MAX_SAFE_INTEGER);
+  const tokens = scan.tokens;
+  if (scan.stack.length > 0 || tokens.length === 0) return undefined;
+  // Fin de l'expression = position d'un `.` fictif après le dernier jeton.
+  const chain = chainBefore([...tokens, { type: 'punct', text: '.', start: text.length, end: text.length }], tokens.length);
+  if (!chain) return undefined;
+  // Tous les jetons doivent appartenir à la chaîne (pas d'opérateur ni de hash).
+  const consumed = tokens.filter((t) => t.type === 'name').length;
+  const names = chain.length + countCallNames(tokens);
+  return consumed === names ? chain : undefined;
+}
+
+/** Noms dans les arguments d'appels (`a.b(c)` : c), qui ne font pas partie de la chaîne. */
+function countCallNames(tokens: Token[]): number {
+  let depth = 0;
+  let n = 0;
+  for (const t of tokens) {
+    if (t.type === 'punct' && (t.text === '(' || t.text === '[' || t.text === '{')) depth++;
+    else if (t.type === 'punct' && (t.text === ')' || t.text === ']' || t.text === '}')) depth--;
+    else if (t.type === 'name' && depth > 0) n++;
+  }
+  return n;
 }
 
 function isOperand(token: Token): boolean {

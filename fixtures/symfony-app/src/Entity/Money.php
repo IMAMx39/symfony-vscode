@@ -13,4 +13,14 @@ class Money
 
     #[Column(length: 3)]
     private string $currency = 'EUR';
+
+    public function getAmount(): int
+    {
+        return $this->amount;
+    }
+
+    public function getCurrency(): string
+    {
+        return $this->currency;
+    }
 }

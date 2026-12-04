@@ -11,6 +11,7 @@ import type { TwigCallableKind } from '../sources/twig/twigExtensions';
 import { blockDefinition } from './twigBlocks';
 import { componentDefinition } from './twigComponents';
 import { type TwigContext, documentTemplateNames, link } from './twigContext';
+import { memberDefinition } from './twigMembers';
 import { localVariables } from './twigVariables';
 
 function nodeRange(node: Node): Range {
@@ -71,6 +72,8 @@ export async function twigDefinition(ctx: TwigContext, doc: ParsedDocument, posi
   if (component) return component;
   const block = await blockDefinition(ctx, doc, position);
   if (block) return block;
+  const member = await memberDefinition(ctx, doc, position);
+  if (member) return member;
   const node = doc.tree.rootNode.descendantForPosition({ row: position.line, column: position.character });
   if (!node) return null;
   return callableDefinition(ctx, node) ?? variableDefinition(ctx, doc, node, position);

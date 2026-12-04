@@ -36,6 +36,7 @@ import { readComposerInfo } from '../sources/composer';
 import { type EntityMappingDir, readDoctrineMappings } from '../sources/doctrine/doctrineConfig';
 import { loadEntities } from '../sources/doctrine/entityLoader';
 import { RepositoryResolver } from '../sources/doctrine/repositoryResolver';
+import { ClassMemberReader } from '../sources/php/classMembers';
 import { FormTypeResolver, formExtensionClasses } from '../sources/forms/formTypes';
 import { loadConsoleRoutes } from '../sources/routing/consoleRoutes';
 import { ControllerLocator } from '../sources/routing/controllerLocator';
@@ -174,6 +175,8 @@ export class ProjectState {
   entities = EntityIndex.empty();
   entitiesReady = false;
   repositories: RepositoryResolver | undefined;
+  /** Membres des classes PHP (projet et vendor/) : propriétés des objets dans Twig. */
+  members: ClassMemberReader | undefined;
   forms: FormTypeResolver | undefined;
   locator: ControllerLocator | undefined;
   usages = UsageIndex.empty();
@@ -565,6 +568,7 @@ export class ProjectState {
     this.entityFiles = new Set(load.files);
     this.entities = load.index;
     this.repositories = new RepositoryResolver(parsers, composer.psr4, load.index);
+    this.members = new ClassMemberReader(parsers, composer.psr4);
     this.entitiesReady = true;
     this.parsersForForms = parsers;
     this.resetForms();
