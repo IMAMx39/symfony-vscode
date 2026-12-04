@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and `symfony.diagnostics.deprecations` setting.
 - **`Symfony: Go to route from URL`**: finds the routes matching a URL or path (requirements, optional parameters,
   HTTP method, trailing slash redirects) and opens the controller action.
+- **Who can access this page?**: CodeLens above controller actions with the firewall, the first matching
+  `access_control` rule, `#[IsGranted]` and `denyAccessUnlessGranted()`; click to see the rules.
+  `symfony.accessCodeLens` setting. Hovering a role shows the roles it includes and the roles that grant it.
 - **Injected implementation**: Go to Implementation and hover on a parameter typed with an interface show the
   service the container injects (compiled arguments, aliases, named aliases, `#[Target]`, `#[Autowire]`).
 

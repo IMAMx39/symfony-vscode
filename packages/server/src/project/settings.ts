@@ -21,6 +21,8 @@ export interface SymfonySettings {
   diagnostics: DiagnosticSettings;
   /** CodeLens : routes au-dessus des actions de contrôleur, usages en tête des templates. */
   codeLens: boolean;
+  /** CodeLens « qui peut accéder » (pare-feu, access_control, #[IsGranted]) au-dessus des actions. */
+  accessCodeLens: boolean;
 }
 
 export interface DiagnosticSettings {
@@ -47,6 +49,7 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   projectRoot: '',
   diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true }),
   codeLens: true,
+  accessCodeLens: true,
 });
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -83,5 +86,6 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
       deprecations: bool(diag['deprecations'], d.diagnostics.deprecations),
     },
     codeLens: bool(r['codeLens'], d.codeLens),
+    accessCodeLens: bool(r['accessCodeLens'], d.accessCodeLens),
   };
 }

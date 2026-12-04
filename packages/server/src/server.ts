@@ -51,7 +51,8 @@ import type { DoctrineContext } from './features/doctrineReferences';
 import { formCompletion } from './features/formCompletion';
 import { formDefinition } from './features/formDefinition';
 import type { FormContext } from './features/formReferences';
-import { roleCompletion, roleDefinition } from './features/securityRoles';
+import { securityCodeLenses } from './features/securityAccess';
+import { roleCompletion, roleDefinition, roleHover } from './features/securityRoles';
 import type { SymfonyContext } from './features/symfonyContext';
 import { routeCompletion } from './features/routeCompletion';
 import { routeDefinition } from './features/routeDefinition';
@@ -400,6 +401,7 @@ async function indexContexts(project: ProjectState): Promise<void> {
     if (!stats) return;
     const builtin = stats.builtinEvents ? ' (event classes from the embedded table, no vendor/)' : '';
     connection.console.info(`Security roles and events indexed: ${stats.roles} roles, ${stats.events} events${builtin} in ${stats.durationMs} ms — ${project.root}`);
+    scheduleCodeLensRefresh(); // « qui peut accéder » dépend de security.yaml
   } catch (err) {
     connection.console.error(`Role and event indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
@@ -910,6 +912,7 @@ const hoverProviders: Array<Provider<Hover>> = [
   withRoutes(routeHover),
   withServices(serviceHover),
   withTranslations(translationHover),
+  withSymfony(roleHover),
   withServices(injectedServiceHover),
 ];
 
@@ -1013,7 +1016,10 @@ connection.onCodeLens(({ textDocument }): CodeLens[] => {
   const project = projectFor(doc?.path);
   if (!doc?.path || !project || !state.parsers || !project.settings.codeLens || project.isVendorFile(doc.path)) return [];
   syncDocumentUsages(project, doc);
-  return symfonyCodeLenses(referenceContext(project, state.parsers), doc);
+  const lenses = symfonyCodeLenses(referenceContext(project, state.parsers), doc);
+  // « Qui peut accéder à cette page ? », sous les routes de chaque action.
+  if (project.contextsReady && project.settings.accessCodeLens) lenses.push(...securityCodeLenses({ routes: project.routes, security: project.security }, doc));
+  return lenses;
 });
 
 // ---------------------------------------------------------------------------------------------

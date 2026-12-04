@@ -935,6 +935,41 @@ describe('serveur LSP : dépréciations, URL → route, implémentation injecté
   });
 });
 
+describe('serveur LSP : qui peut accéder à cette page ? (jalon 13)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('CodeLens d’accès sous ceux des routes, survol d’un rôle', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Security roles and events indexed/);
+    await s.waitForLog(/Indexing complete/);
+    const file = path.join(fixtureRoot, 'src/Controller/Admin/DashboardController.php');
+    const uri = await open(s, file, 'php', readFileSync(file, 'utf8'));
+    const lenses = await s.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri } });
+    expect((lenses ?? []).map((l) => [l.range.start.line, l.command?.title])).toEqual([
+      [11, 'GET /admin · admin_dashboard · 1 usage'],
+      [11, '🔒 ROLE_ADMIN · pare-feu main'],
+    ]);
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 13, character: 20 } });
+    expect((hover?.contents as MarkupContent).value).toContain('Accordé aussi à : `ROLE_SUPER_ADMIN`');
+  });
+});
+
 async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {
   const started = Date.now();
   for (;;) {

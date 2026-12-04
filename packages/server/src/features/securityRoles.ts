@@ -5,10 +5,11 @@
 // Requêtes : parsing/queries/{twig/security-function,php/security-call}.scm.
 
 import path from 'node:path';
-import { type CompletionItem, CompletionItemKind, type LocationLink, type Position, type Range } from 'vscode-languageserver';
+import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import { type RoleInfo, SPECIAL_ATTRIBUTES } from '../sources/security/roles';
+import { reachableRoles, rolesGranting } from '../sources/security/securityConfig';
 import { type SymfonyContext, capturedStringAt, shortClass, unclosedStringAt } from './symfonyContext';
 
 const QUERIES: Partial<Record<ParsedDocument['grammar'], string[]>> = { twig: ['security-function'], php: ['security-call'] };
@@ -109,4 +110,22 @@ export async function roleDefinition(ctx: SymfonyContext, doc: ParsedDocument, p
   const at = { line: role.location.line, character: role.location.character };
   const end = { line: at.line, character: at.character + (role.kind === 'voter' ? 0 : role.name.length) };
   return [{ originSelectionRange: ref.range, targetUri: pathToUri(role.location.path), targetRange: { start: at, end }, targetSelectionRange: { start: at, end } }];
+}
+
+/** Survol : nature du rôle, rôles qu'il inclut et rôles qui l'accordent (role_hierarchy). */
+export async function roleHover(ctx: SymfonyContext, doc: ParsedDocument, position: Position): Promise<Hover | null> {
+  const ref = roleReferenceAt(ctx, doc, position);
+  if (!ref) return null;
+  const role = ctx.roles.get(ref.name);
+  const { hierarchy } = ctx.security;
+  if (!role && !hierarchy.has(ref.name)) return null;
+  const list = (roles: string[]) => roles.map((r) => `\`${r}\``).join(', ');
+  const lines = [`**${ref.name}**`];
+  if (role?.kind === 'special') lines.push('', SPECIAL_ATTRIBUTES[ref.name] ?? '');
+  else if (role?.kind === 'voter' && role.voter) lines.push('', `Voter : \`${role.voter}\``);
+  const includes = reachableRoles(hierarchy, ref.name);
+  const grantedBy = rolesGranting(hierarchy, ref.name);
+  if (includes.length > 0) lines.push('', `Inclut : ${list(includes)}`);
+  if (grantedBy.length > 0) lines.push('', `Accordé aussi à : ${list(grantedBy)}`);
+  return { contents: { kind: MarkupKind.Markdown, value: lines.join('\n') }, range: ref.range };
 }

@@ -186,6 +186,12 @@
           "default": true,
           "scope": "resource",
           "description": "Afficher les CodeLens : routes (méthodes, chemin, usages) au-dessus des actions de contrôleur, nombre d'usages en tête des templates."
+        },
+        "symfony.accessCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher au-dessus de chaque action de contrôleur qui peut y accéder : pare-feu, règle access_control, #[IsGranted] et denyAccessUnlessGranted() (nécessite symfony.codeLens)."
         }
       }
     }

@@ -28,6 +28,10 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Go to definition (the `#[Route]` attribute, YAML or XML declaration), hover, Find All References.
 - Completion of route parameters; diagnostics for unknown routes and missing parameters.
 - CodeLens above controller actions: methods, path and number of usages.
+- **Who can access this page?** A second CodeLens shows the firewall, the first matching `access_control` rule,
+  `#[IsGranted]` on the class and the method, and `denyAccessUnlessGranted()` calls:
+  `🔒 ROLE_EDITOR ou IS_AUTHENTICATED_FULLY · pare-feu main`, `🔓 public`, or `🔓 sécurité désactivée`.
+  Click it to see the rules involved. Hovering a role shows the roles it includes and the roles that grant it.
 - **`Symfony: Go to route from URL`**: paste a URL (`https://localhost:8000/blog/42/edit?x=1`, `/contact`,
   `POST /contact`) and jump to the controller action. Routes are matched like Symfony does (requirements,
   optional parameters, HTTP methods, trailing slash redirects), in the router's order when `debug:router` ran.
@@ -140,6 +144,7 @@ Paths reported by the container are mapped back to your workspace through `symfo
 | `symfony.diagnostics.doctrine` | `true` | Report unknown entity fields. |
 | `symfony.diagnostics.deprecations` | `true` | Report deprecations from the last container compilation. |
 | `symfony.codeLens` | `true` | Show CodeLens on controller actions and templates. |
+| `symfony.accessCodeLens` | `true` | Show who can access each controller action (firewall, `access_control`, `#[IsGranted]`). |
 
 ## Known limitations
 

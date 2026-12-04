@@ -2,6 +2,7 @@
 // événements. Les index lents à suivre par le file watcher (fichiers .env, public/, assets/) sont
 // lus à la demande, avec un cache.
 
+import type { SecurityConfig } from '../sources/security/securityConfig';
 import type { Position, Range } from 'vscode-languageserver';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
@@ -21,6 +22,8 @@ export interface SymfonyContext {
   projectRoot: string;
   env(): Promise<EnvIndex>;
   roles: RoleIndex;
+  /** Pare-feux, access_control et role_hierarchy (environnement dev). */
+  security: SecurityConfig;
   events: EventIndex;
   assets(): Promise<AssetCatalog>;
 }

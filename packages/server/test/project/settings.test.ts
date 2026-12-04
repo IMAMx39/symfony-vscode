@@ -37,6 +37,8 @@ describe('normalizeSettings', () => {
     expect(DEFAULT_SETTINGS.codeLens).toBe(true);
     expect(normalizeSettings({ codeLens: false }).codeLens).toBe(false);
     expect(normalizeSettings({ codeLens: 'non' }).codeLens).toBe(true);
+    expect(DEFAULT_SETTINGS.accessCodeLens).toBe(true);
+    expect(normalizeSettings({ accessCodeLens: false }).accessCodeLens).toBe(false);
   });
 
   it('retombe sur "local" pour un exécuteur inconnu', () => {

@@ -28,6 +28,7 @@ import { assetMapperEnabled, listAssets, listStimulusControllers } from '../sour
 import { EnvIndex, envFilesSignature, loadEnvVariables } from '../sources/env/envFiles';
 import { type EventConstant, EventIndex, builtinEvents, containerEventData, parseEventConstants, readVendorEventConstants } from '../sources/events/events';
 import { type RoleDeclaration, RoleIndex, parseVoterAttributes, readSecurityRoles, roleLiterals } from '../sources/security/roles';
+import { type SecurityConfig, emptySecurityConfig, readSecurityConfig } from '../sources/security/securityConfig';
 import { extractUsages, loadUsageIndex, readFileUsages } from '../features/usages';
 import type { ParsedDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
@@ -187,6 +188,8 @@ export class ProjectState {
 
   /** Rôles et attributs de sécurité. */
   roles = RoleIndex.empty();
+  /** Pare-feux, access_control et role_hierarchy (environnement dev). */
+  security: SecurityConfig = emptySecurityConfig();
   /** Événements (conteneur, classes *Events). */
   events = EventIndex.empty();
   contextsReady = false;
@@ -697,6 +700,7 @@ export class ProjectState {
     const started = Date.now();
     const composer = await readComposerInfo(this.root);
     const securityRoles = await readSecurityRoles(this.root);
+    const security = await readSecurityConfig(this.root);
     const vendorEvents = await readVendorEventConstants(parsers, composer.psr4);
     const sourceRoles = new Map<string, RoleDeclaration[]>();
     const sourceEvents = new Map<string, EventConstant[]>();
@@ -713,6 +717,7 @@ export class ProjectState {
     }
     if (generation !== this.contextGeneration) return undefined;
     this.securityRoles = securityRoles;
+    this.security = security;
     this.vendorEvents = vendorEvents;
     this.sourceRoles = sourceRoles;
     this.sourceEvents = sourceEvents;
@@ -797,6 +802,7 @@ export class ProjectState {
       projectRoot: this.root,
       env: () => this.envIndex(),
       roles: this.roles,
+      security: this.security,
       events: this.events,
       assets: () => this.assetCatalog(),
     };
