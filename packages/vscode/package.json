@@ -84,6 +84,11 @@
         "command": "symfony.showDeprecations",
         "title": "Show deprecations",
         "category": "Symfony"
+      },
+      {
+        "command": "symfony.showTranslations",
+        "title": "Show translations",
+        "category": "Symfony"
       }
     ],
     "configuration": {

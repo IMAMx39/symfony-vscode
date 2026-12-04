@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ApplyWorkspaceEditRequest,
   CodeActionRequest,
   CodeLensRefreshRequest,
   CodeLensRequest,
@@ -31,6 +32,7 @@ import {
   ReferencesRequest,
   RegistrationRequest,
   ShutdownRequest,
+  type ApplyWorkspaceEditParams,
 } from 'vscode-languageserver-protocol';
 import { StreamMessageReader, StreamMessageWriter, createProtocolConnection } from 'vscode-languageserver-protocol/node';
 import { pathToUri, uriToPath } from '../src/project/uri';
@@ -967,6 +969,55 @@ describe('serveur LSP : qui peut accéder à cette page ? (jalon 13)', () => {
     ]);
     const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 13, character: 20 } });
     expect((hover?.contents as MarkupContent).value).toContain('Accordé aussi à : `ROLE_SUPER_ADMIN`');
+  });
+});
+
+describe('serveur LSP : gestionnaire de traductions (jalon 14)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('commandes symfony.translationTable et symfony.setTranslation (modification appliquée par le client)', async () => {
+    const s = startServer();
+    session = s;
+    const applied: ApplyWorkspaceEditParams[] = [];
+    s.connection.onRequest(ApplyWorkspaceEditRequest.type, (params) => {
+      applied.push(params);
+      return { applied: true };
+    });
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Translations indexed/);
+    await s.waitForLog(/Indexing complete/);
+
+    type Table = { root: string; locales: string[]; domains: Array<{ domain: string; rows: Array<{ key: string; usages: unknown[]; cells: Record<string, { value: string }> }> }> };
+    const [table] = (await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.translationTable', arguments: [] })) as Table[];
+    expect(table!.locales).toEqual(['fr', 'en']);
+    expect(table!.domains.map((d) => d.domain)).toEqual(['admin', 'emails', 'messages']);
+    const title = table!.domains.find((d) => d.domain === 'messages')!.rows.find((r) => r.key === 'home.title')!;
+    expect(title.cells.fr?.value).toBe('Bienvenue');
+    expect(title.usages).toHaveLength(2); // WelcomeMessage.php, admin/dashboard.html.twig
+
+    const result = await s.connection.sendRequest(ExecuteCommandRequest.type, {
+      command: 'symfony.setTranslation',
+      arguments: [{ project: table!.root, domain: 'messages', locale: 'fr', key: 'home.title', value: 'Accueil' }],
+    });
+    const uri = pathToUri(path.join(fixtureRoot, 'translations', 'messages.fr.yaml'));
+    expect(result).toEqual({ applied: true, uri, created: false });
+    expect(applied.map((p) => p.edit.changes)).toEqual([
+      { [uri]: [{ range: { start: { line: 1, character: 11 }, end: { line: 1, character: 20 } }, newText: 'Accueil' }] },
+    ]);
   });
 });
 

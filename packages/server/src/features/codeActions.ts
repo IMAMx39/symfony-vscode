@@ -4,43 +4,12 @@
 //                         (YAML ou XLIFF), ou création de translations/<domaine>.<locale>.yaml.
 
 import path from 'node:path';
-import { type CodeAction, CodeActionKind, type Diagnostic, type Position, type TextEdit, type WorkspaceEdit } from 'vscode-languageserver';
+import { type CodeAction, CodeActionKind, type Diagnostic, type TextEdit } from 'vscode-languageserver';
 import { type TemplateIndex, normalizeTemplateName, templateNamespace } from '../index/templateIndex';
 import type { TranslationIndex } from '../index/translationIndex';
 import { pathToUri } from '../project/uri';
 import { type Insertion, untranslated, xliffInsertion, yamlInsertion } from '../sources/translations/catalogueEdit';
-
-function isInside(dir: string, file: string): boolean {
-  const rel = path.relative(dir, file);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function relative(root: string, file: string): string {
-  return path.relative(root, file).split(path.sep).join('/');
-}
-
-/** Fichier du projet hors vendor/. */
-function isProjectFile(root: string, file: string): boolean {
-  return isInside(root, file) && relative(root, file).split('/')[0] !== 'vendor';
-}
-
-function positionAt(text: string, offset: number): Position {
-  const before = text.slice(0, offset);
-  const line = before.split('\n').length - 1;
-  return { line, character: offset - (before.lastIndexOf('\n') + 1) };
-}
-
-/** Création d'un fichier, avec son contenu éventuel. */
-function createFileEdit(file: string, content: string): WorkspaceEdit {
-  const uri = pathToUri(file);
-  const at = { line: 0, character: 0 };
-  return {
-    documentChanges: [
-      { kind: 'create', uri, options: { ignoreIfExists: true } },
-      ...(content ? [{ textDocument: { uri, version: null }, edits: [{ range: { start: at, end: at }, newText: content }] }] : []),
-    ],
-  };
-}
+import { createFileEdit, isProjectFile, positionAt, relativePath as relative } from './workspaceEdits';
 
 // ---------------------------------------------------------------------------------------------
 // Templates

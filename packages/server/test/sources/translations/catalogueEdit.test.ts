@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Insertion, untranslated, xliffInsertion, yamlInsertion } from '../../../src/sources/translations/catalogueEdit';
+import { type Insertion, type Replacement, untranslated, xliffInsertion, xliffTargetReplacement, yamlInsertion, yamlValueReplacement } from '../../../src/sources/translations/catalogueEdit';
 
 function apply(text: string, insertion: Insertion | undefined): string {
   if (!insertion) throw new Error('aucune insertion');
@@ -114,5 +114,109 @@ describe('ajout d’une clé dans un catalogue XLIFF', () => {
 
   it('structure non reconnue : pas d’insertion', () => {
     expect(xliffInsertion('<root/>', 'k', 'v')).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Modification d'une valeur (gestionnaire de traductions)
+
+function replace(text: string, r: Replacement | undefined): string {
+  if (!r) throw new Error('aucun remplacement');
+  return text.slice(0, r.offset) + r.text + text.slice(r.offset + r.length);
+}
+
+describe('modification d’une valeur YAML', () => {
+  const nested = "home:\n    title: Bienvenue\n    subtitle: 'Le site'\nnav.blog: Blog\n'Welcome to %site%': 'Bienvenue sur %site%'\n";
+  const set = (text: string, key: string, value: string) => replace(text, yamlValueReplacement(text, key, value));
+
+  it('seule la valeur change, style de guillemets gardé', () => {
+    expect(set(nested, 'home.title', 'Accueil')).toBe(nested.replace('title: Bienvenue', 'title: Accueil'));
+    expect(set(nested, 'home.subtitle', "L'autre site")).toBe(nested.replace("'Le site'", "'L''autre site'"));
+    expect(set(nested, 'nav.blog', 'Le blog')).toBe(nested.replace('nav.blog: Blog', 'nav.blog: Le blog'));
+    expect(set(nested, 'Welcome to %site%', 'Salut %site%')).toBe(nested.replace("'Bienvenue sur %site%'", "'Salut %site%'"));
+    expect(set('a: "x"\n', 'a', 'y "z"')).toBe('a: "y \\"z\\""\n');
+  });
+
+  it('guillemets ajoutés quand la valeur ne peut pas rester nue', () => {
+    expect(set(nested, 'home.title', 'Bienvenue : oui')).toBe(nested.replace('title: Bienvenue', "title: 'Bienvenue : oui'"));
+    expect(set(nested, 'home.title', 'a #b')).toBe(nested.replace('title: Bienvenue', "title: 'a #b'"));
+    expect(set(nested, 'home.title', '12')).toBe(nested.replace('title: Bienvenue', "title: '12'"));
+    expect(set(nested, 'home.title', 'yes')).toBe(nested.replace('title: Bienvenue', "title: 'yes'"));
+    expect(set(nested, 'home.title', '')).toBe(nested.replace('title: Bienvenue', "title: ''"));
+    expect(set(nested, 'home.title', '%name% !')).toBe(nested.replace('title: Bienvenue', "title: '%name% !'"));
+  });
+
+  it('valeur sur plusieurs lignes, bloc |, valeur vide, table en ligne, CRLF', () => {
+    expect(set(nested, 'home.title', 'a\nb')).toBe(nested.replace('title: Bienvenue', 'title: "a\\nb"'));
+    expect(set('a: |\n    x\n    y\nb: c\n', 'a', 'z')).toBe('a: z\nb: c\n');
+    expect(set('a:\nb: c\n', 'a', 'z')).toBe('a: z\nb: c\n');
+    expect(set('a: { b: x, c: y }\n', 'a.c', 'w')).toBe('a: { b: x, c: w }\n');
+    expect(set('home:\r\n    title: x\r\n', 'home.title', 'ok')).toBe('home:\r\n    title: ok\r\n');
+  });
+
+  it('clé absente, table ou YAML invalide : aucun remplacement', () => {
+    expect(yamlValueReplacement(nested, 'home.intro', 'x')).toBeUndefined();
+    expect(yamlValueReplacement(nested, 'home', 'x')).toBeUndefined();
+    expect(yamlValueReplacement('a: [b\n', 'a', 'x')).toBeUndefined();
+  });
+});
+
+describe('modification d’une valeur XLIFF', () => {
+  const v12 = [
+    '<xliff version="1.2">',
+    '    <file>',
+    '        <body>',
+    '            <trans-unit id="a" resname="home.title">',
+    '                <source>home.title</source>',
+    '                <target>Welcome</target>',
+    '            </trans-unit>',
+    '            <trans-unit id="b">',
+    '                <source>home.subtitle</source>',
+    '                <target state="needs-translation"/>',
+    '            </trans-unit>',
+    '            <trans-unit id="c" resname="nav.blog">',
+    '                <source>nav.blog</source>',
+    '            </trans-unit>',
+    '        </body>',
+    '    </file>',
+    '</xliff>',
+    '',
+  ].join('\n');
+  const v20 = [
+    '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0">',
+    '    <file id="f">',
+    '        <unit id="u1" name="dashboard.title">',
+    '            <segment>',
+    '                <source>dashboard.title</source>',
+    '                <target><![CDATA[Tableau]]></target>',
+    '            </segment>',
+    '        </unit>',
+    '        <unit id="u2">',
+    '            <segment>',
+    '                <source>a &amp; b</source>',
+    '                <target>x</target>',
+    '            </segment>',
+    '        </unit>',
+    '    </file>',
+    '</xliff>',
+    '',
+  ].join('\n');
+  const set = (text: string, key: string, value: string) => replace(text, xliffTargetReplacement(text, key, value));
+
+  it('contenu du <target> remplacé (clé resname/name, sinon source), texte échappé', () => {
+    expect(set(v12, 'home.title', 'Hello & <welcome>')).toBe(v12.replace('<target>Welcome</target>', '<target>Hello &amp; &lt;welcome&gt;</target>'));
+    expect(set(v20, 'dashboard.title', 'Tableau de bord')).toBe(v20.replace('<![CDATA[Tableau]]>', 'Tableau de bord'));
+    expect(set(v20, 'a & b', 'y "z"')).toBe(v20.replace('<target>x</target>', '<target>y "z"</target>'));
+  });
+
+  it('<target/> vide (attributs gardés) ou absent (ajouté après <source>)', () => {
+    expect(set(v12, 'home.subtitle', 'Sub')).toBe(v12.replace('<target state="needs-translation"/>', '<target state="needs-translation">Sub</target>'));
+    expect(set(v12, 'nav.blog', 'Blog')).toBe(
+      v12.replace('<source>nav.blog</source>', '<source>nav.blog</source>\n                <target>Blog</target>'),
+    );
+  });
+
+  it('clé absente : aucun remplacement', () => {
+    expect(xliffTargetReplacement(v12, 'home.intro', 'x')).toBeUndefined();
   });
 });

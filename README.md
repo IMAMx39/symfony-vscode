@@ -59,6 +59,11 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
   arguments, aliases, named aliases and `#[Target]`.
 - Translation keys and domains (`trans()`, `|trans`, `{% trans %}`, `t()`): completion with the
   translated text, definition, hover, diagnostics, and a quick fix to add a missing key.
+- **`Symfony: Show translations`**: a translation manager with one table per domain, keys × locales,
+  built from your project's catalogues (YAML and XLIFF) plus the keys used in your code but missing from
+  every catalogue. Filter by domain, search keys and values, show incomplete keys only, see the usages of
+  each key. Double-click a cell to edit it: only the value changes in the catalogue (the YAML scalar or the
+  XLIFF `<target>`), a missing key is added, a missing catalogue is created, and the file is saved for you.
 
 ### Doctrine and forms
 
@@ -154,6 +159,8 @@ Paths reported by the container are mapped back to your workspace through `symfo
   corresponding index is complete, for example when the compiled container is available.
 - Deprecations come from the last container compilation: runtime deprecations (`var/log/dev.log`) are not read,
   and locations are computed when the log changes, not while you edit the file.
+- The translation manager shows and edits your project's catalogues only (not those of bundles in `vendor/`);
+  JSON catalogues are shown but cannot be edited.
 - Messages and diagnostics are currently in French.
 
 ## Development

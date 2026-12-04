@@ -74,6 +74,7 @@ import { translationCompletion } from './features/translationCompletion';
 import { translationDefinition } from './features/translationDefinition';
 import { translationDiagnostics } from './features/translationDiagnostics';
 import { translationHover } from './features/translationHover';
+import { type TranslationEditRequest, type TranslationTable, type TranslationTableContext, translationEdit, translationTable } from './features/translationTable';
 import { TWIG_TRIGGER_CHARACTERS, twigCompletion } from './features/twigCompletion';
 import type { TwigContext } from './features/twigContext';
 import { twigDefinition } from './features/twigDefinition';
@@ -97,6 +98,9 @@ export const STATUS_COMMAND = 'symfony.status';
 export const MATCH_URL_COMMAND = 'symfony.matchUrl';
 /** Dépréciations de la compilation du conteneur de chaque projet : réponse DeprecationItem[]. */
 export const DEPRECATIONS_COMMAND = 'symfony.deprecations';
+/** Gestionnaire de traductions : tableau (sans argument) et modification d'une cellule. */
+export const TRANSLATION_TABLE_COMMAND = 'symfony.translationTable';
+export const SET_TRANSLATION_COMMAND = 'symfony.setTranslation';
 /** Notification serveur → client : état des index (StatusNotification), pour une barre d'état. */
 const STATUS_NOTIFICATION = 'symfony/status';
 const TRUST_NOTIFICATION = 'symfony/workspaceTrusted';
@@ -159,7 +163,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       referencesProvider: true,
       codeLensProvider: { resolveProvider: false },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND] },
+      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND, TRANSLATION_TABLE_COMMAND, SET_TRANSLATION_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
   };
@@ -671,8 +675,50 @@ async function matchUrlCommand(input: unknown): Promise<MatchUrlResult> {
   return result;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Gestionnaire de traductions
+
+function translationTableContext(project: ProjectState): TranslationTableContext {
+  return {
+    projectRoot: project.root,
+    catalogues: project.catalogueFiles,
+    translations: project.translations,
+    usages: project.usages,
+    defaultPath: project.translationDefaultPath,
+  };
+}
+
+/** Réponse à `symfony.setTranslation` : fichier modifié (le client l'enregistre) ou erreur. */
+export interface SetTranslationResult {
+  applied: boolean;
+  uri?: string;
+  created?: boolean;
+  error?: string;
+}
+
+async function setTranslationCommand(input: unknown): Promise<SetTranslationResult> {
+  const request = (input ?? {}) as Partial<TranslationEditRequest> & { project?: unknown };
+  const { domain, locale, key, value } = request;
+  if (typeof domain !== 'string' || typeof locale !== 'string' || typeof key !== 'string' || typeof value !== 'string') {
+    return { applied: false, error: 'Arguments attendus : { project, domain, locale, key, value }' };
+  }
+  const project = [...state.projects.values()].find((p) => p.root === request.project) ?? (state.projects.size === 1 ? [...state.projects.values()][0] : undefined);
+  if (!project) return { applied: false, error: 'Projet Symfony inconnu' };
+  if (!project.translationsReady) return { applied: false, error: 'Index des traductions en cours de construction' };
+  const result = await translationEdit(translationTableContext(project), { domain, locale, key, value }, readText);
+  if ('error' in result) return { applied: false, error: result.error };
+  const { applied, failureReason } = await connection.workspace.applyEdit({ label: `Traduction ${domain}/${locale} : ${key}`, edit: result.edit });
+  return { applied, uri: pathToUri(result.file), created: result.created, ...(failureReason ? { error: failureReason } : {}) };
+}
+
 connection.onExecuteCommand(async ({ command, arguments: args }) => {
   if (command === STATUS_COMMAND) return formatStatus(currentStatus());
+  if (command === TRANSLATION_TABLE_COMMAND) {
+    const tables: TranslationTable[] = [];
+    for (const project of state.projects.values()) if (project.translationsReady) tables.push(translationTable(translationTableContext(project)));
+    return tables;
+  }
+  if (command === SET_TRANSLATION_COMMAND) return setTranslationCommand(args?.[0]);
   if (command === MATCH_URL_COMMAND) return matchUrlCommand(args?.[0]);
   if (command === DEPRECATIONS_COMMAND) {
     const items: DeprecationItem[] = [];
@@ -805,7 +851,10 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
   }
   if (usageUpdates.length) {
     void Promise.all(usageUpdates).then((changed) => {
-      if (changed.some(Boolean)) scheduleCodeLensRefresh();
+      if (changed.some(Boolean)) {
+        scheduleCodeLensRefresh();
+        scheduleStatus();
+      }
     });
   }
   if (indexChanged) scheduleValidateAll();
@@ -814,6 +863,7 @@ connection.onDidChangeWatchedFiles(({ changes }) => {
       if (changed.some(Boolean)) {
         scheduleValidateAll();
         scheduleCodeLensRefresh();
+        scheduleStatus(); // le gestionnaire de traductions se rafraîchit sur symfony/status
       }
     });
   }

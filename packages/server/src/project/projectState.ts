@@ -474,6 +474,11 @@ export class ProjectState {
     return this.translationConfig?.defaultPath ?? path.join(this.root, 'translations');
   }
 
+  /** Catalogues lus, dans l'ordre de chargement (gestionnaire de traductions). */
+  get catalogueFiles(): CatalogueFile[] {
+    return this.orderedCatalogues();
+  }
+
   /** Catalogues dans l'ordre de chargement de Symfony : par dossier, puis par chemin. */
   private orderedCatalogues(): CatalogueFile[] {
     const ordered: CatalogueFile[] = [];

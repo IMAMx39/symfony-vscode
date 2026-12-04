@@ -1,15 +1,26 @@
-// Ajout d'une clé dans un catalogue de traduction (code action « Ajouter la clé ») : calcule le
-// texte à insérer et sa position, sans réécrire le fichier (commentaires et mise en forme gardés).
-//   YAML  : sous la table existante la plus profonde qui préfixe la clé (`home:` pour `home.intro`),
-//           sinon à la racine ;
-//   XLIFF : après la dernière unité (1.2 : trans-unit ; 2.0 : unit/segment).
+// Modifications minimales d'un catalogue de traduction, sans réécrire le fichier (commentaires et
+// mise en forme gardés) :
+//   - ajout d'une clé (code action « Ajouter la clé », gestionnaire de traductions)
+//       YAML  : sous la table existante la plus profonde qui préfixe la clé (`home:` pour
+//               `home.intro`), sinon à la racine ;
+//       XLIFF : après la dernière unité (1.2 : trans-unit ; 2.0 : unit/segment) ;
+//   - modification d'une valeur (gestionnaire de traductions)
+//       YAML  : le scalaire seul, style de guillemets gardé si possible ;
+//       XLIFF : le contenu du <target> de l'unité (ajouté après <source> s'il manque).
 
 import { createHash } from 'node:crypto';
-import { type Node as YamlNode, type YAMLMap, isMap, isScalar, parseDocument } from 'yaml';
+import { type Node as YamlNode, type Pair, type YAMLMap, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 
 export interface Insertion {
   /** Offset (UTF-16) dans le texte. */
   offset: number;
+  text: string;
+}
+
+/** Remplacement de `length` caractères à partir de `offset` (UTF-16). */
+export interface Replacement {
+  offset: number;
+  length: number;
   text: string;
 }
 
@@ -91,11 +102,117 @@ export function yamlInsertion(text: string, key: string, value: string): Inserti
   return { offset: lineEnd(text, lastEnd), text: `${nl}${indent}${entry(rest)}` };
 }
 
+/** La valeur peut rester un scalaire nu : relue telle quelle (ni nombre, ni booléen, ni commentaire…). */
+function isPlainSafe(value: string): boolean {
+  if (value === '' || value !== value.trim() || /[\n\r\t]/.test(value) || YAML_RESERVED.test(value)) return false;
+  const doc = parseDocument(`k: ${value}\n`, { logLevel: 'silent' });
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return false;
+  const node = doc.contents.items[0]?.value;
+  return isScalar(node) && node.type === 'PLAIN' && node.value === value;
+}
+
+/** Texte YAML de la valeur, dans le style d'origine si possible. */
+function yamlValueText(value: string, style: string | undefined): string {
+  // Guillemets doubles : JSON est un sous-ensemble valide (échappements \n, \", \\).
+  if (/[\n\r\t]/.test(value) || style === 'QUOTE_DOUBLE') return JSON.stringify(value);
+  if (style !== 'QUOTE_SINGLE' && isPlainSafe(value)) return value;
+  return yamlString(value);
+}
+
+/** Paire feuille d'une clé aplatie (`home.title` → `home: { title: … }`, ou `'home.title': …`). */
+function findLeaf(node: unknown, rest: string): Pair | undefined {
+  if (!isMap(node)) return undefined;
+  for (const pair of node.items) {
+    const k = keyText(pair.key);
+    if (k === undefined) continue;
+    if (k === rest && !isMap(pair.value) && !isSeq(pair.value)) return pair;
+    if (rest.startsWith(`${k}.`)) {
+      const found = findLeaf(pair.value, rest.slice(k.length + 1));
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Remplacement de la valeur d'une clé existante ; undefined si absente ou YAML invalide. */
+export function yamlValueReplacement(text: string, key: string, value: string): Replacement | undefined {
+  const doc = parseDocument(text, { logLevel: 'silent' });
+  if (doc.errors.length > 0) return undefined;
+  const pair = findLeaf(doc.contents, key);
+  if (!pair) return undefined;
+  const node = pair.value;
+  if (node === null || node === undefined) {
+    // `clé:` sans valeur ni nœud : après les deux-points.
+    const keyEnd = (pair.key as YamlNode).range?.[1];
+    const colon = keyEnd === undefined ? -1 : text.indexOf(':', keyEnd);
+    return colon < 0 ? undefined : { offset: colon + 1, length: 0, text: ` ${yamlValueText(value, undefined)}` };
+  }
+  if (!isScalar(node) || !node.range) return undefined;
+  const [start, end] = node.range;
+  if (start === end) return { offset: start, length: 0, text: ` ${yamlValueText(value, undefined)}` };
+  const block = node.type === 'BLOCK_LITERAL' || node.type === 'BLOCK_FOLDED';
+  // Un bloc `|` inclut ses sauts de ligne finaux : ils restent.
+  const trail = block ? /\s*$/.exec(text.slice(start, end))![0] : '';
+  return { offset: start, length: end - start, text: yamlValueText(value, block ? undefined : node.type) + trail };
+}
+
 // ---------------------------------------------------------------------------------------------
 // XLIFF
 
 function xml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Texte d'élément XML : `"` n'a pas besoin d'être échappé. */
+function xmlText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function unescapeXml(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;'))
+    .replace(/&(#x[0-9a-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (_m, e: string) => {
+      const named: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+      if (e[0] !== '#') return named[e.toLowerCase()]!;
+      return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    });
+}
+
+function xmlAttribute(attributes: string, name: string): string | undefined {
+  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attributes);
+  return m ? unescapeXml(m[1] ?? m[2] ?? '') : undefined;
+}
+
+/**
+ * Remplacement du contenu du <target> de l'unité de la clé (resname en 1.2, name en 2.0, sinon le
+ * texte de <source>, comme XliffFileLoader ; la dernière unité gagne). <target/> vide : rempli ;
+ * absent : ajouté après <source>. Undefined si la clé n'a pas d'unité.
+ */
+export function xliffTargetReplacement(text: string, key: string, value: string): Replacement | undefined {
+  const v2 = /urn:oasis:names:tc:xliff:document:2\.0|<xliff[^>]*version="2\.0"/.test(text);
+  const tag = v2 ? 'unit' : 'trans-unit';
+  const unitRe = new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)</${tag}>`, 'g');
+  let found: { body: string; bodyStart: number } | undefined;
+  for (const m of text.matchAll(unitRe)) {
+    const body = m[2]!;
+    const source = /<source\b[^>]*>([\s\S]*?)<\/source>/.exec(body);
+    const name = xmlAttribute(m[1]!, v2 ? 'name' : 'resname') ?? (source ? unescapeXml(source[1]!) : undefined);
+    if (name === key) found = { body, bodyStart: m.index + tag.length + 1 + m[1]!.length + 1 };
+  }
+  if (!found) return undefined;
+  const { body, bodyStart } = found;
+  const target = /<target\b([^>]*?)(\/>|>([\s\S]*?)<\/target>)/.exec(body);
+  if (target) {
+    const attributes = target[1]!;
+    if (target[2] === '/>') {
+      return { offset: bodyStart + target.index, length: target[0].length, text: `<target${attributes.trimEnd()}>${xmlText(value)}</target>` };
+    }
+    return { offset: bodyStart + target.index + '<target'.length + attributes.length + 1, length: target[3]!.length, text: xmlText(value) };
+  }
+  const source = /<source\b[^>]*>[\s\S]*?<\/source>/.exec(body);
+  if (!source) return undefined;
+  const sourceStart = bodyStart + source.index;
+  return { offset: sourceStart + source[0].length, length: 0, text: `${eol(text)}${indentOf(text, sourceStart)}<target>${xmlText(value)}</target>` };
 }
 
 /** Identifiant court et stable, comme les ID générés par XliffFileDumper. */

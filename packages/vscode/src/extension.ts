@@ -9,6 +9,7 @@ import {
   type Position,
   TransportKind,
 } from 'vscode-languageclient/node';
+import { TranslationsPanel } from './translationsPanel';
 
 /** Notification `symfony/status` du serveur (voir packages/server/src/project/status.ts). */
 interface StatusNotification {
@@ -200,7 +201,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   client = new LanguageClient('symfony', 'Symfony', serverOptions, clientOptions);
   // Les commandes symfony.refreshIndex et symfony.status sont enregistrées par le client LSP
   // (executeCommandProvider du serveur).
-  client.onNotification('symfony/status', (status: StatusNotification) => updateStatusBar(statusBar, status));
+  client.onNotification('symfony/status', (status: StatusNotification) => {
+    updateStatusBar(statusBar, status);
+    TranslationsPanel.indexChanged();
+  });
   await client.start();
 
   context.subscriptions.push(
@@ -220,6 +224,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand('symfony.goToRouteFromUrl', goToRouteFromUrl),
     vscode.commands.registerCommand('symfony.showDeprecations', showDeprecations),
+    vscode.commands.registerCommand('symfony.showTranslations', () => {
+      if (client) TranslationsPanel.show(context, client);
+    }),
     vscode.commands.registerCommand('symfony.showStatus', async () => {
       const text = await vscode.commands.executeCommand<string | null>('symfony.status');
       const refresh = 'Rafraîchir l’index';
