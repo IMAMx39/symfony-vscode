@@ -122,14 +122,14 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Paramètres de route : complétion dans `path('x', {…})` / `generateUrl('x', [...])`, diagnostic si un paramètre requis manque.
 - [x] Diagnostic service ou paramètre inconnu en YAML (seulement si le XML du conteneur est présent).
 - [x] Doctrine : diagnostic de champ inconnu dans `findBy` et le DQL du QueryBuilder.
-- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture, aucun faux positif sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (à faire).
+- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture, aucun faux positif sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (fait).
 
 ### Jalon 9 : Twig avancé
 - [x] Complétion des noms de blocs du template parent dans `{% block %}`.
 - [x] Complétion des variables passées par `render()` / `#[Template]` au template.
 - [x] Filtres, fonctions et tests Twig du projet et des bundles (extensions taguées `twig.extension`) : complétion et définition.
 - [x] Composants Symfony UX : `<twig:Composant>` et `component('…')`.
-- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture (avec et sans `vendor/`), essai sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (à faire).
+- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture (avec et sans `vendor/`), essai sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (fait).
 
 ### Jalon 10 : autres contextes Symfony
 - [x] `%env(…)%` : complétion à partir de `.env`, `.env.local` et `.env.<env>`.
@@ -137,12 +137,13 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Assets : `asset('…')` (public/ ou AssetMapper), `stimulus_controller('…')` (assets/controllers/).
 - [x] Événements : `#[AsEventListener(event: …)]`, `getSubscribedEvents()`.
 - [x] Doctrine : DQL dans `createQuery('SELECT … FROM …')` ; formulaires : noms de champs de `->add('…')` d'après `data_class`.
-- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture (avec et sans `vendor/`), essai sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (à faire).
+- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture (avec et sans `vendor/`), essai sur un vrai projet (fait) ; vérification manuelle dans l'Extension Host (fait).
 
 ### Jalon 11 : publication
 - [x] README avec captures, CHANGELOG, icône, champ `repository` et licence.
 - [x] CI GitHub Actions : `npm run typecheck` et `npm test` sous Linux et Windows.
-- [x] (plus tard) Publication sur le Marketplace et l'Open VSX ; extension Zed réutilisant `packages/server`.
+- [x] Publication sur le Marketplace et l'Open VSX.
+- [ ] (plus tard) Extension Zed réutilisant `packages/server`.
 
 ## Décisions techniques
 
@@ -196,7 +197,6 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 ## Hors périmètre
 
 - Analyse PHP générique (types, classes, méthodes) : c'est le rôle d'Intelephense.
-- Publication sur le Marketplace (plus tard).
 - Extension Zed (projet séparé, qui réutilisera `packages/server`).
 
 ## Méthode de travail attendue
