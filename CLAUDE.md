@@ -191,7 +191,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Commande « Symfony: Diagnose configuration » : rapport (Markdown) par projet : racine et détection, versions (contrainte et version installée de Symfony), `vendor/`, réglages, XML du conteneur (trouvé, âge, plus ancien que la config), chemins Docker (`kernel.project_dir` du conteneur ↔ `symfony.dockerWorkdir` / exécuteur), test réel de la console (commande exacte, durée, erreur et conseil), état des index et des diagnostics qui en dépendent ; problèmes et conseils en tête. Commande serveur réutilisable par un autre client.
 - [x] Publication automatisée : workflow GitHub déclenché par un tag `v*` (typecheck, tests, paquet, `vsce publish`, `ovsx publish`), Marketplace par publication de confiance (OIDC), Open VSX par jeton en secret.
 - [x] README et CHANGELOG prêts pour la 0.2.0 ; version 0.2.0.
-- [ ] **Acceptation** : tests unitaires et de bout en bout sur la fixture, vérification manuelle dans l'Extension Host, publication de la 0.2.0.
+- [x] **Acceptation** : tests unitaires et de bout en bout sur la fixture, vérification manuelle dans l'Extension Host, publication de la 0.2.0 sur le Marketplace (fait ; Open VSX plus tard).
 
 ## Décisions techniques
 
