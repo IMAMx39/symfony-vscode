@@ -59,7 +59,27 @@ function templateLenses(ctx: ReferenceContext, doc: ParsedDocument, file: string
   const name = ctx.templates.namesOf(file)[0];
   if (name === undefined) return [];
   const usages = usagesOf(ctx, { kind: 'template', name, file });
-  return [lens(doc, { line: 0, character: 0 }, usageCount(usages.length), usages)];
+  const top = { line: 0, character: 0 };
+  return [lens(doc, top, usageCount(usages.length), usages), ...renderedByLenses(ctx, doc, usages)];
+}
+
+/** Au-delà, une seule lentille « rendu par N méthodes ». */
+const MAX_CALLERS = 3;
+
+/** « rendu par HomeController::about · GET /about » : méthodes PHP qui rendent le template. */
+function renderedByLenses(ctx: ReferenceContext, doc: ParsedDocument, usages: readonly Usage[]): CodeLens[] {
+  const byCaller = new Map<string, Usage[]>();
+  for (const u of usages) if (u.caller) byCaller.set(u.caller, [...(byCaller.get(u.caller) ?? []), u]);
+  const top = { line: 0, character: 0 };
+  if (byCaller.size > MAX_CALLERS) {
+    return [lens(doc, top, `rendu par ${byCaller.size} méthodes`, [...byCaller.values()].flat())];
+  }
+  return [...byCaller].map(([caller, calls]) => {
+    const [cls = '', method = ''] = caller.split('::');
+    const route = ctx.routes.forController(caller)[0] ?? (method === '__invoke' ? ctx.routes.forController(cls)[0] : undefined);
+    const title = `rendu par ${cls.slice(cls.lastIndexOf('\\') + 1)}::${method}${route ? ` · ${routeSummary(route)}` : ''}`;
+    return lens(doc, top, title, calls);
+  });
 }
 
 export function symfonyCodeLenses(ctx: ReferenceContext, doc: ParsedDocument): CodeLens[] {

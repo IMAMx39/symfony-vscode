@@ -29,8 +29,11 @@ import {
   type LocationLink,
   type Position,
   ProposedFeatures,
+  type Range,
+  ResponseError,
   TextDocumentSyncKind,
   TextDocuments,
+  type WorkspaceEdit,
   type WorkspaceFolder,
   createConnection,
 } from 'vscode-languageserver/node';
@@ -46,8 +49,8 @@ import { matchUrl, parseUrlInput } from './features/urlMatch';
 import { doctrineDiagnostics } from './features/doctrineDiagnostics';
 import { doctrineCompletion } from './features/doctrineCompletion';
 import { doctrineDefinition } from './features/doctrineDefinition';
-import { envCompletion, envDefinition } from './features/envVariables';
-import { eventCompletion, eventDefinition } from './features/events';
+import { envCompletion, envDefinition, envHover } from './features/envVariables';
+import { eventCompletion, eventDefinition, eventHover } from './features/events';
 import type { DoctrineContext } from './features/doctrineReferences';
 import { formCompletion } from './features/formCompletion';
 import { formDefinition } from './features/formDefinition';
@@ -66,7 +69,7 @@ import { serviceDefinition } from './features/serviceDefinition';
 import { serviceDiagnostics } from './features/serviceDiagnostics';
 import { serviceHover } from './features/serviceHover';
 import type { ServiceContext } from './features/serviceReferences';
-import { type ReferenceContext, symfonyReferences } from './features/symfonyReferences';
+import { type ReferenceContext, type ReferenceTarget, symfonyReferences } from './features/symfonyReferences';
 import { TEMPLATE_TRIGGER_CHARACTERS, templateCompletion } from './features/templateCompletion';
 import { templateDefinition } from './features/templateDefinition';
 import { templateDiagnostics } from './features/templateDiagnostics';
@@ -80,6 +83,12 @@ import { TWIG_TRIGGER_CHARACTERS, twigCompletion } from './features/twigCompleti
 import type { TwigContext } from './features/twigContext';
 import { twigDefinition } from './features/twigDefinition';
 import { twigHover } from './features/twigMembers';
+import { type RenameContext, prepareSymfonyRename, symfonyRename } from './features/rename';
+import { workspaceSymbols } from './features/workspaceSymbols';
+import { symfonyInlayHints } from './features/inlayHints';
+import { twigCallableHover } from './features/twigCallableHover';
+import { twigCallableDiagnostics } from './features/twigDiagnostics';
+import { componentHover } from './features/twigComponents';
 import type { TranslationContext } from './features/translationReferences';
 import type { Usage } from './index/usageIndex';
 import { DocumentTrees, type ParsedDocument } from './parsing/documents';
@@ -118,6 +127,7 @@ const state = {
   supportsDefinitionLinks: false,
   supportsImplementationLinks: false,
   supportsCodeLensRefresh: false,
+  supportsInlayHintRefresh: false,
   /** Le client sait créer un fichier depuis un WorkspaceEdit (« Créer le template »…). */
   supportsCreateFile: false,
   /** Le client a approuvé le dossier : bin/console peut être exécuté. */
@@ -146,6 +156,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   state.supportsDefinitionLinks = caps.textDocument?.definition?.linkSupport === true;
   state.supportsImplementationLinks = caps.textDocument?.implementation?.linkSupport === true;
   state.supportsCodeLensRefresh = caps.workspace?.codeLens?.refreshSupport === true;
+  state.supportsInlayHintRefresh = caps.workspace?.inlayHint?.refreshSupport === true;
   const workspaceEdit = caps.workspace?.workspaceEdit;
   state.supportsCreateFile = workspaceEdit?.documentChanges === true && (workspaceEdit.resourceOperations ?? []).includes('create');
   const options = params.initializationOptions as { workspaceTrusted?: unknown } | undefined;
@@ -163,6 +174,9 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       implementationProvider: true,
       hoverProvider: true,
       referencesProvider: true,
+      renameProvider: { prepareProvider: true },
+      workspaceSymbolProvider: true,
+      inlayHintProvider: true,
       codeLensProvider: { resolveProvider: false },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND, TRANSLATION_TABLE_COMMAND, SET_TRANSLATION_COMMAND] },
@@ -450,6 +464,7 @@ async function indexTwig(project: ProjectState): Promise<void> {
     connection.console.info(
       `Twig indexed: ${stats.filters} filters, ${stats.functions} functions, ${stats.tests} tests${components}${core} in ${stats.durationMs} ms — ${project.root}`,
     );
+    scheduleValidateAll(); // diagnostic des filtres, fonctions et tests inconnus
   } catch (err) {
     connection.console.error(`Twig indexing failed for ${project.root}: ${errorMessage(err)}`);
   }
@@ -542,11 +557,12 @@ async function indexUsages(project: ProjectState): Promise<void> {
   }
 }
 
-/** Les CodeLens dépendent des index : le client les redemande pour les éditeurs visibles. */
+/** Les CodeLens et les inlay hints dépendent des index : le client les redemande pour les éditeurs visibles. */
 function scheduleCodeLensRefresh(): void {
-  if (!state.supportsCodeLensRefresh) return;
+  if (!state.supportsCodeLensRefresh && !state.supportsInlayHintRefresh) return;
   debounce('codelens', 300, () => {
-    connection.sendRequest(CodeLensRefreshRequest.type).catch(() => undefined);
+    if (state.supportsCodeLensRefresh) connection.sendRequest(CodeLensRefreshRequest.type).catch(() => undefined);
+    if (state.supportsInlayHintRefresh) connection.languages.inlayHint.refresh().catch(() => undefined);
   });
 }
 
@@ -1010,6 +1026,10 @@ const hoverProviders: Array<Provider<Hover>> = [
   withSymfony(roleHover),
   withServices(injectedServiceHover),
   withConfig(configKeyHover),
+  withSymfony(envHover),
+  withSymfony(eventHover),
+  withTwig(componentHover),
+  withTwig(twigCallableHover),
   withTwig(twigHover),
 ];
 
@@ -1059,6 +1079,74 @@ connection.onReferences(({ textDocument, position, context }): Location[] | null
   if (doc) syncDocumentUsages(project, doc);
   const target = { path: file, ...(doc ? { doc } : {}) };
   return symfonyReferences(referenceContext(project, state.parsers), target, position, context.includeDeclaration);
+});
+
+// Inlay hints : traduction après une clé, chemin après un nom de route (réglages symfony.inlayHints.*).
+connection.languages.inlayHint.on(({ textDocument, range }) => {
+  const doc = parsedDocument(textDocument.uri);
+  const project = doc ? projectFor(doc.path) : undefined;
+  if (!doc || !project || !state.parsers) return null;
+  return symfonyInlayHints({ parsers: state.parsers, translations: project.translations, routes: project.routes }, doc, range, project.settings.inlayHints);
+});
+
+// Symboles du workspace (Ctrl+T) : routes, templates, services, paramètres, clés, composants, événements.
+connection.onWorkspaceSymbol(({ query }) =>
+  workspaceSymbols(
+    [...state.projects.values()].map((p) => ({
+      projectRoot: p.root,
+      routes: p.routes,
+      templates: p.templates,
+      services: p.services,
+      translations: p.translations,
+      components: p.components,
+      events: p.events,
+    })),
+    query,
+  ),
+);
+
+/** Fichier, projet et document d'une requête sur un symbole Symfony (aussi un fichier non parsé). */
+function symbolRequest(uri: string): { project: ProjectState; target: ReferenceTarget } | undefined {
+  let file: string;
+  try {
+    file = uriToPath(uri);
+  } catch {
+    return undefined;
+  }
+  const project = projectFor(file);
+  if (!project || !state.parsers) return undefined;
+  const doc = parsedDocument(uri);
+  if (doc) syncDocumentUsages(project, doc);
+  return { project, target: { path: file, ...(doc ? { doc } : {}) } };
+}
+
+function renameContext(project: ProjectState, parsers: Parsers): RenameContext {
+  return { ...referenceContext(project, parsers), projectRoot: project.root, readText };
+}
+
+// Renommer (F2) : route, clé de traduction, service, paramètre. Un refus est renvoyé en erreur
+// (message affiché par le client).
+connection.onPrepareRename(async ({ textDocument, position }): Promise<{ range: Range; placeholder: string } | null> => {
+  const request = symbolRequest(textDocument.uri);
+  if (!request || !state.parsers) return null;
+  const result = await prepareSymfonyRename(renameContext(request.project, state.parsers), request.target, position);
+  if (result && 'error' in result) throw new ResponseError(-32803, result.error);
+  return result;
+});
+
+connection.onRenameRequest(async ({ textDocument, position, newName }): Promise<WorkspaceEdit | null> => {
+  const request = symbolRequest(textDocument.uri);
+  if (!request || !state.parsers) return null;
+  const result = await symfonyRename(renameContext(request.project, state.parsers), request.target, position, newName);
+  if (!result) return null;
+  if ('error' in result) throw new ResponseError(-32803, result.error);
+  if (result.skipped > 0) {
+    const n = result.skipped;
+    void connection.window.showInformationMessage(
+      `${n} usage${n > 1 ? 's' : ''} de domaine inconnu (variable) non renommé${n > 1 ? 's' : ''} : à vérifier à la main.`,
+    );
+  }
+  return result.edit;
 });
 
 /** Texte d'un fichier : celui de l'éditeur s'il est ouvert, sinon celui du disque. */
@@ -1146,6 +1234,7 @@ function validate(uri: string): void {
   if (serviceCtx) diagnostics.push(...serviceDiagnostics(serviceCtx, doc));
   if (project.deprecationsReady && enabled.deprecations) diagnostics.push(...deprecationDiagnostics(project.deprecations, doc.path));
   if (project.configReady && enabled.config && doc.grammar === 'yaml') diagnostics.push(...configDiagnostics(configContext(project), doc));
+  if (project.twigComplete && enabled.twig && doc.grammar === 'twig') diagnostics.push(...twigCallableDiagnostics({ callables: project.callables, complete: true }, doc));
 
   const doctrineCtx = doc.grammar === 'php' && project.entitiesReady && enabled.doctrine ? doctrineContextFor(doc) : undefined;
   if (!doctrineCtx || doctrineCtx.entities.size === 0) {

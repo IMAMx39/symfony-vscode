@@ -192,6 +192,24 @@
           "scope": "resource",
           "description": "Signaler les options de configuration inconnues dans config/packages/ (seulement si config/reference.php ou bin/console décrit les bundles du projet)."
         },
+        "symfony.diagnostics.twig": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Signaler les filtres, fonctions et tests Twig inconnus (seulement si les extensions Twig du projet et des bundles sont toutes connues)."
+        },
+        "symfony.inlayHints.translations": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Afficher la traduction (locale par défaut) après les clés de traduction : 'clé'|trans, ->trans('clé'), t('clé')."
+        },
+        "symfony.inlayHints.routes": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Afficher le chemin de la route après son nom : path('nom'), url('nom'), generateUrl('nom'), redirectToRoute('nom')."
+        },
         "symfony.codeLens": {
           "type": "boolean",
           "default": true,

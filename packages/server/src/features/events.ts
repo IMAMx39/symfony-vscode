@@ -4,7 +4,7 @@
 //   YAML : `event:` d'un tag de service (kernel.event_listener)
 // Requêtes : parsing/queries/{php/event-name,yaml/event-key}.scm.
 
-import { type CompletionItem, CompletionItemKind, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import type { EventInfo } from '../sources/events/events';
@@ -67,4 +67,13 @@ export async function eventDefinition(ctx: SymfonyContext, doc: ParsedDocument, 
   if (!ref || !location) return null;
   const at = { line: location.line, character: location.character };
   return [{ originSelectionRange: ref.range, targetUri: pathToUri(location.path), targetRange: { start: at, end: at }, targetSelectionRange: { start: at, end: at } }];
+}
+
+/** Survol d'un nom d'événement : constante, classe d'événement, écouteurs. */
+export async function eventHover(ctx: SymfonyContext, doc: ParsedDocument, position: Position): Promise<Hover | null> {
+  const ref = eventReferenceAt(ctx, doc, position);
+  const event = ref && ref.name !== '' ? ctx.events.get(ref.name) : undefined;
+  if (!ref || !event) return null;
+  const body = documentation(event);
+  return { contents: { kind: MarkupKind.Markdown, value: `**${event.name}**${body ? `\n\n${body}` : ''}` }, range: ref.range };
 }

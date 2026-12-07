@@ -19,6 +19,8 @@ import {
   CORE_EXTENSIONS,
   builtinCallables,
   containerExtensionClasses,
+  declarationsUncertain,
+  extensionParent,
   listSourcePhpFiles,
   readClassCallables,
 } from '../sources/twig/twigSources';
@@ -219,6 +221,10 @@ export class ProjectState {
   private twigContainer = new Map<string, TwigCallable[]>();
   /** Callables et composants déclarés dans src/, par fichier (mis à jour à chaque enregistrement). */
   private twigProject = new Map<string, TwigCallable[]>();
+  /** Le cœur vient de vendor/, le conteneur est lu et chaque extension a un fichier lisible. */
+  private twigSourcesComplete = false;
+  /** Fichiers d'extensions dont les déclarations ne sont pas toutes comprises (nom dynamique, parent). */
+  private twigUncertain = new Set<string>();
   private componentClasses = new Map<string, ComponentClass[]>();
   private componentConfig: ComponentConfig = { enabled: false, anonymousDirectory: 'components', defaults: [] };
   private routeGeneration = 0;
@@ -642,9 +648,15 @@ export class ProjectState {
     const builtinCore = core.length === 0;
     if (builtinCore) core.push(builtinCallables());
     const container = new Map<string, TwigCallable[]>();
+    const uncertain = new Set<string>();
+    let missing = 0;
     for (const cls of containerExtensionClasses(this.services)) {
       const found = await readClassCallables(parsers, composer.psr4, cls);
-      if (found && !container.has(found.file)) container.set(found.file, found.callables);
+      if (!found) missing++;
+      else if (!container.has(found.file)) {
+        container.set(found.file, found.callables);
+        if (found.uncertain) uncertain.add(found.file);
+      }
     }
     const project = new Map<string, TwigCallable[]>();
     const components = new Map<string, ComponentClass[]>();
@@ -664,6 +676,10 @@ export class ProjectState {
     if (generation !== this.twigGeneration) return undefined;
     this.twigCore = core;
     this.twigContainer = container;
+    this.twigUncertain = uncertain;
+    // Même texte que le conteneur, qui y ajoute les callables des classes parentes.
+    for (const [file, callables] of container) if (project.has(file)) project.set(file, callables);
+    this.twigSourcesComplete = !builtinCore && this.services.hasContainer && missing === 0;
     this.twigProject = project;
     this.componentClasses = components;
     this.componentConfig = componentConfig;
@@ -679,6 +695,14 @@ export class ProjectState {
       components: this.components.size,
       durationMs: Date.now() - started,
     };
+  }
+
+  /**
+   * Index Twig complet : tout nom absent est vraiment inconnu de Twig (diagnostic). Il faut le cœur
+   * lu dans vendor/, le conteneur compilé (extensions des bundles) et des extensions comprises.
+   */
+  get twigComplete(): boolean {
+    return this.twigReady && this.twigSourcesComplete && this.twigUncertain.size === 0;
   }
 
   /** Ordre d'enregistrement : cœur, extensions du conteneur, puis celles de src/ seulement (version la plus récente d'un fichier). */
@@ -714,6 +738,11 @@ export class ProjectState {
     }
     const callables = parseTwigCallables(parsers, file, text);
     const classes = parseComponentClasses(parsers, file, text);
+    if (this.twigContainer.has(file)) {
+      // Re-parse du seul fichier : les callables hérités d'une classe parente sont perdus.
+      if (declarationsUncertain(text, callables.length) || extensionParent(parsers, text)) this.twigUncertain.add(file);
+      else this.twigUncertain.delete(file);
+    }
     const before = JSON.stringify([this.twigProject.get(file) ?? [], this.componentClasses.get(file) ?? []]);
     if (callables.length > 0) this.twigProject.set(file, callables);
     else this.twigProject.delete(file);

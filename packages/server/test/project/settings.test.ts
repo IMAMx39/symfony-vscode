@@ -27,10 +27,16 @@ describe('normalizeSettings', () => {
 
   it('racine du projet et familles de diagnostics (objet imbriqué, comme getConfiguration)', () => {
     expect(DEFAULT_SETTINGS.projectRoot).toBe('');
-    expect(DEFAULT_SETTINGS.diagnostics).toEqual({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true, config: true });
-    const s = normalizeSettings({ projectRoot: ' backend ', diagnostics: { translations: false, routes: 'non', doctrine: false, deprecations: false, config: false } });
+    expect(DEFAULT_SETTINGS.diagnostics).toEqual({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true, config: true, twig: true });
+    const s = normalizeSettings({ projectRoot: ' backend ', diagnostics: { translations: false, routes: 'non', doctrine: false, deprecations: false, config: false, twig: false } });
     expect(s.projectRoot).toBe('backend');
-    expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false, services: true, doctrine: false, deprecations: false, config: false });
+    expect(s.diagnostics).toEqual({ templates: true, routes: true, translations: false, services: true, doctrine: false, deprecations: false, config: false, twig: false });
+  });
+
+  it('inlay hints : traductions actives, routes inactives par défaut', () => {
+    expect(DEFAULT_SETTINGS.inlayHints).toEqual({ translations: true, routes: false });
+    expect(normalizeSettings({ inlayHints: { translations: false, routes: true } }).inlayHints).toEqual({ translations: false, routes: true });
+    expect(normalizeSettings({ inlayHints: { routes: 'oui' } }).inlayHints).toEqual({ translations: true, routes: false });
   });
 
   it('CodeLens activés par défaut, désactivables', () => {

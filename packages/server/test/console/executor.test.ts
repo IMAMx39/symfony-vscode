@@ -110,7 +110,7 @@ describe('runConsole (exécution réelle)', () => {
     });
     const routes = JSON.parse(res.stdout) as Record<string, { path: string }>;
     expect(routes['app_home']?.path).toBe('/');
-  });
+  }, 35_000); // premier lancement : le cache de la fixture peut être recompilé
 
   it('exécutable introuvable → ConsoleError "not-found" qui nomme le réglage', async () => {
     const settings = { ...fakeLocal, phpPath: 'php-qui-n-existe-pas-42' };

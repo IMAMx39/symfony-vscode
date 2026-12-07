@@ -23,6 +23,15 @@ export interface SymfonySettings {
   codeLens: boolean;
   /** CodeLens « qui peut accéder » (pare-feu, access_control, #[IsGranted]) au-dessus des actions. */
   accessCodeLens: boolean;
+  /** Inlay hints après les noms reconnus. */
+  inlayHints: InlayHintSettings;
+}
+
+export interface InlayHintSettings {
+  /** Traduction (locale par défaut) après `'clé'|trans`, `->trans('clé')`. */
+  translations: boolean;
+  /** Chemin après `path('nom')`, `generateUrl('nom')`… */
+  routes: boolean;
 }
 
 export interface DiagnosticSettings {
@@ -38,6 +47,8 @@ export interface DiagnosticSettings {
   deprecations: boolean;
   /** Option de configuration inconnue (config/packages/), avec une source fiable seulement. */
   config: boolean;
+  /** Filtre, fonction ou test Twig inconnu (index Twig complet seulement). */
+  twig: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
@@ -49,9 +60,10 @@ export const DEFAULT_SETTINGS: Readonly<SymfonySettings> = Object.freeze({
   containerXmlPath: '',
   runConsoleOnStartup: true,
   projectRoot: '',
-  diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true, config: true }),
+  diagnostics: Object.freeze({ templates: true, routes: true, translations: true, services: true, doctrine: true, deprecations: true, config: true, twig: true }),
   codeLens: true,
   accessCodeLens: true,
+  inlayHints: Object.freeze({ translations: true, routes: false }),
 });
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -68,6 +80,8 @@ function str(value: unknown, fallback: string, allowEmpty: boolean): string {
 export function normalizeSettings(raw: unknown): SymfonySettings {
   const r: Record<string, unknown> = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   const d = DEFAULT_SETTINGS;
+  const hints: Record<string, unknown> =
+    typeof r['inlayHints'] === 'object' && r['inlayHints'] !== null ? (r['inlayHints'] as Record<string, unknown>) : {};
   const diag: Record<string, unknown> =
     typeof r['diagnostics'] === 'object' && r['diagnostics'] !== null ? (r['diagnostics'] as Record<string, unknown>) : {};
   return {
@@ -87,8 +101,13 @@ export function normalizeSettings(raw: unknown): SymfonySettings {
       doctrine: bool(diag['doctrine'], d.diagnostics.doctrine),
       deprecations: bool(diag['deprecations'], d.diagnostics.deprecations),
       config: bool(diag['config'], d.diagnostics.config),
+      twig: bool(diag['twig'], d.diagnostics.twig),
     },
     codeLens: bool(r['codeLens'], d.codeLens),
     accessCodeLens: bool(r['accessCodeLens'], d.accessCodeLens),
+    inlayHints: {
+      translations: bool(hints['translations'], d.inlayHints.translations),
+      routes: bool(hints['routes'], d.inlayHints.routes),
+    },
   };
 }

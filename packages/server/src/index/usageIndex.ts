@@ -28,6 +28,8 @@ export interface Usage {
   range: Range;
   /** Templates : variables transmises par un littéral (`render('x', ['a' => …])`, `with {a: …}`). */
   variables?: TemplateVariable[];
+  /** Templates rendus depuis le PHP : méthode qui contient l'appel ou l'attribut (`App\X::show`). */
+  caller?: string;
 }
 
 /** Ordre d'affichage : par fichier, puis par position. */

@@ -15,6 +15,11 @@ import {
   ExecuteCommandRequest,
   HoverRequest,
   ImplementationRequest,
+  InlayHintRequest,
+  PrepareRenameRequest,
+  RenameRequest,
+  type WorkspaceEdit,
+  WorkspaceSymbolRequest,
   type MarkupContent,
   DefinitionRequest,
   type Diagnostic,
@@ -36,7 +41,7 @@ import {
 } from 'vscode-languageserver-protocol';
 import { StreamMessageReader, StreamMessageWriter, createProtocolConnection } from 'vscode-languageserver-protocol/node';
 import { pathToUri, uriToPath } from '../src/project/uri';
-import { fixtureRoot, serverRoot } from './helpers';
+import { fixtureRoot, fixtureVendor, serverRoot } from './helpers';
 
 /** Faux bin/console (node) : debug:router renvoie les données figées, sans PHP. */
 const fakeConsoleSettings = {
@@ -1095,6 +1100,72 @@ describe('serveur LSP : propriétés des objets dans Twig (jalon 16)', () => {
     const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line, character: 14 } });
     const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
     expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Entity/Product.php']);
+  });
+});
+
+describe('serveur LSP : confort au quotidien (jalon 17)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  const rel = (uri: string) => path.relative(fixtureRoot, uriToPath(uri)).split(path.sep).join('/');
+  const settings = { executor: 'local', containerXmlPath: path.join(serverRoot, 'test/data/container.xml') };
+
+  it('renommage, symboles, inlay hints, survol, filtre inconnu et « rendu par »', async () => {
+    const s = startServer(settings);
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Twig indexed/);
+    await s.waitForLog(/Indexing complete/);
+    const text = ["{{ 'home.title'|trans }} {{ path('app_home') }}", '{{ 1999|price }} {{ 1999|pricee }}'].join('\n');
+    const uri = await open(s, path.join(fixtureRoot, 'templates/m17.html.twig'), 'twig', text);
+
+    // Inlay hints : traduction (actif par défaut), pas de chemin de route (inactif par défaut).
+    const hints = await s.connection.sendRequest(InlayHintRequest.type, {
+      textDocument: { uri },
+      range: { start: { line: 0, character: 0 }, end: { line: 2, character: 0 } },
+    });
+    expect((hints ?? []).map((h) => h.label)).toEqual(['Bienvenue']);
+
+    // Survol d'un filtre du projet.
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 1, character: 10 } });
+    expect((hover?.contents as MarkupContent).value).toContain("price(currency = 'EUR')");
+
+    // Filtre inconnu : seulement avec un index Twig complet (vendor/ installé).
+    if (fixtureVendor) {
+      const diagnostics = await s.waitForDiagnostics(uri, (d) => d.some((x) => x.code === 'twig-unknown-filter'));
+      expect(diagnostics.filter((x) => x.code === 'twig-unknown-filter').map((x) => x.message)).toEqual(['Filtre Twig inconnu : « pricee »']);
+    }
+
+    // Symboles du workspace.
+    const symbols = await s.connection.sendRequest(WorkspaceSymbolRequest.type, { query: 'app_home' });
+    expect((symbols ?? []).some((x) => x.name === 'app_home' && (x as { containerName?: string }).containerName === 'route · /')).toBe(true);
+
+    // Renommer une route depuis un usage : déclaration (#[Route]) et usages.
+    const at = { line: 0, character: "{{ 'home.title'|trans }} {{ path('app_".length };
+    const prepared = await s.connection.sendRequest(PrepareRenameRequest.type, { textDocument: { uri }, position: at });
+    expect(prepared).toMatchObject({ placeholder: 'app_home' });
+    const edit = (await s.connection.sendRequest(RenameRequest.type, { textDocument: { uri }, position: at, newName: 'app_start' })) as WorkspaceEdit;
+    const files = Object.keys(edit.changes ?? {}).map(rel).sort();
+    expect(files).toContain('src/Controller/HomeController.php');
+    expect(files).toContain('templates/m17.html.twig');
+
+    // CodeLens « rendu par » en tête d'un template.
+    const aboutUri = await open(s, path.join(fixtureRoot, 'templates/home/about.html.twig'), 'twig', readFileSync(path.join(fixtureRoot, 'templates/home/about.html.twig'), 'utf8'));
+    const lenses = await s.connection.sendRequest(CodeLensRequest.type, { textDocument: { uri: aboutUri } });
+    expect((lenses ?? []).map((l) => l.command?.title)).toContain('rendu par HomeController::about · GET /about');
   });
 });
 

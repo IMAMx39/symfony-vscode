@@ -3,7 +3,7 @@
 // `$_ENV['NOM']`, `$_SERVER['NOM']`, `getenv('NOM')`. Complétion et définition (fichiers .env).
 // Analyse textuelle de la ligne : la syntaxe vit dans des chaînes, souvent incomplètes à la frappe.
 
-import { type CompletionItem, CompletionItemKind, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import type { EnvVariable } from '../sources/env/envFiles';
@@ -132,4 +132,14 @@ export async function envDefinition(ctx: SymfonyContext, doc: ParsedDocument, po
     const end = { line: at.line, character: at.character + d.name.length };
     return { originSelectionRange: ref.range, targetUri: pathToUri(d.location.path), targetRange: { start: at, end }, targetSelectionRange: { start: at, end } };
   });
+}
+
+/** Survol d'une variable d'environnement : valeur dans chaque fichier `.env*`. */
+export async function envHover(ctx: SymfonyContext, doc: ParsedDocument, position: Position): Promise<Hover | null> {
+  const ref = envReferenceAt(doc, position);
+  if (!ref || ref.name === '') return null;
+  const v = (await ctx.env()).get(ref.name);
+  if (!v) return null;
+  const body = documentation(ctx, v);
+  return { contents: { kind: MarkupKind.Markdown, value: `**${v.name}**${body ? `\n\n${body}` : ''}` }, range: ref.range };
 }

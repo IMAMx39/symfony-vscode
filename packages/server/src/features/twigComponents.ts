@@ -4,7 +4,7 @@
 // Complétion et définition (classe du composant et son template ; propriété ou `{% props %}`).
 // La syntaxe HTML est du contenu pour la grammaire Twig : elle est analysée sur le texte.
 
-import { type CompletionItem, CompletionItemKind, type LocationLink, type Position, type Range } from 'vscode-languageserver';
+import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
 import type { TwigComponent } from '../index/componentIndex';
 import type { ParsedDocument } from '../parsing/documents';
@@ -152,4 +152,26 @@ export async function componentDefinition(ctx: TwigContext, doc: ParsedDocument,
   const prop = props.find((p) => p.name === tag.attribute!.name);
   if (!prop?.location) return null;
   return [link(rangeOf(doc.text, tag.attribute.start, tag.attribute.end), prop.location.path, prop.location)];
+}
+
+/** Survol d'un composant (`<twig:X>`, `component('x')`) : classe ou anonyme, template, props. */
+export async function componentHover(ctx: TwigContext, doc: ParsedDocument, position: Position): Promise<Hover | null> {
+  if (doc.grammar !== 'twig' || ctx.components.size === 0) return null;
+  let found: { component: TwigComponent | undefined; range: Range } | undefined;
+  const str = componentStringAt(doc, position);
+  if (str) {
+    const ref = stringNodeReference(str);
+    found = { component: ref.dynamic ? undefined : ctx.components.get(ref.name), range: ref.range };
+  } else {
+    const tagName = htmlTagNameAt(doc.text, offsetAt(doc.text, position));
+    if (tagName) found = { component: ctx.components.get(tagName.name), range: rangeOf(doc.text, tagName.start, tagName.end) };
+  }
+  if (!found?.component) return null;
+  const { component } = found;
+  const { props } = await componentProps(ctx, component);
+  const lines = [`**${component.name}** (composant)`, ''];
+  lines.push(component.class ? `Classe : \`${component.class.fqcn}\`` : 'Composant anonyme');
+  lines.push('', `Template : \`${component.template}\``);
+  if (props.length > 0) lines.push('', `Props : ${props.map((p) => `\`${p.name}\``).join(', ')}`);
+  return { contents: { kind: MarkupKind.Markdown, value: lines.join('\n') }, range: found.range };
 }

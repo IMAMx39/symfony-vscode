@@ -206,8 +206,23 @@ describe('CodeLens', () => {
 
   it('template : nombre d’usages en tête de fichier', async () => {
     expect(titles(await lenses('templates/base.html.twig'))).toEqual([[0, '6 usages']]);
-    expect(titles(await lenses('templates/home/about.html.twig'))).toEqual([[0, '1 usage']]);
     expect(titles(await lenses('templates/components/card.html.twig'))).toEqual([[0, '1 usage']]);
+  });
+
+  it('template : « rendu par » l’action qui le rend (render, #[Template]), avec sa route', async () => {
+    expect(titles(await lenses('templates/home/about.html.twig'))).toEqual([
+      [0, '1 usage'],
+      [0, 'rendu par HomeController::about · GET /about'],
+    ]);
+    const hero = await lenses('templates/home/_hero.html.twig');
+    expect(titles(hero).at(-1)).toEqual([0, 'rendu par HomeController::hero · GET /hero']);
+    // Sans route : l'action seule ; clic → l'appel qui rend le template.
+    const show = (await lenses('templates/shop/show.html.twig')).at(-1)!;
+    expect(show.command?.title).toBe('rendu par ShopController::show');
+    expect(show.command?.command).toBe(SHOW_REFERENCES_COMMAND);
+    expect(where((show.command!.arguments as [string, Position, Location[]])[2])).toEqual(['src/Controller/ShopController.php:24']);
+    // Template seulement étendu ou inclus : pas de « rendu par ».
+    expect(titles(await lenses('templates/base.html.twig'))).toEqual([[0, '6 usages']]);
   });
 
   it('pas de CodeLens hors contrôleur ni pour un Twig hors des racines de templates', async () => {

@@ -9,6 +9,7 @@ import path from 'node:path';
 import type { ServiceIndex } from '../../index/serviceIndex';
 import type { Parsers } from '../../parsing/parsers';
 import { type Psr4Entry, psr4Candidates } from '../composer';
+import { fileScope, resolveClassName } from '../php/phpNames';
 import builtinTwig from './builtinTwig.json';
 import { type TwigCallable, type TwigCallableKind, parseTwigCallables } from './twigExtensions';
 
@@ -42,12 +43,40 @@ export function containerExtensionClasses(services: ServiceIndex): string[] {
   return classes;
 }
 
-/** Fichier (PSR-4) et callables d'une classe ; undefined si aucun fichier n'est lisible. */
+const DECLARATION = /\bnew\s+\\?(?:Twig\\)?Twig(?:Filter|Function|Test)\s*\(|#\[\s*\\?(?:[\w\\]*\\)?AsTwig(?:Filter|Function|Test)\b/g;
+const BASE_EXTENSION = 'Twig\\Extension\\AbstractExtension';
+const MAX_PARENTS = 5;
+
+/** Nom dynamique (`new TwigFilter($x, …)`) : moins de callables lus que de déclarations écrites. */
+export function declarationsUncertain(text: string, parsed: number): boolean {
+  return (text.match(DECLARATION)?.length ?? 0) > parsed;
+}
+
+/** Classe parente (FQCN) de la classe d'un fichier PHP, sauf AbstractExtension. */
+export function extensionParent(parsers: Parsers, text: string): string | undefined {
+  if (!/\bextends\b/.test(text)) return undefined;
+  const tree = parsers.parse('php', text);
+  try {
+    const cls = tree.rootNode.descendantsOfType('class_declaration')[0];
+    const base = cls?.namedChildren.find((c) => c?.type === 'base_clause')?.namedChildren.find((c) => c?.type === 'name' || c?.type === 'qualified_name');
+    if (!base) return undefined;
+    const parent = resolveClassName(fileScope(tree.rootNode), base.text);
+    return parent === BASE_EXTENSION ? undefined : parent;
+  } finally {
+    tree.delete();
+  }
+}
+
+/**
+ * Fichier (PSR-4) et callables d'une classe, classes parentes comprises (leurs callables d'abord) ;
+ * undefined si aucun fichier n'est lisible. `uncertain` : un nom dynamique, ou un parent illisible.
+ */
 export async function readClassCallables(
   parsers: Parsers,
   psr4: readonly Psr4Entry[],
   fqcn: string,
-): Promise<{ file: string; callables: TwigCallable[] } | undefined> {
+  depth = 0,
+): Promise<{ file: string; callables: TwigCallable[]; uncertain: boolean } | undefined> {
   for (const file of psr4Candidates(psr4, fqcn)) {
     let text: string;
     try {
@@ -55,7 +84,13 @@ export async function readClassCallables(
     } catch {
       continue;
     }
-    return { file, callables: parseTwigCallables(parsers, file, text) };
+    const own = parseTwigCallables(parsers, file, text);
+    let uncertain = declarationsUncertain(text, own.length);
+    const parentClass = extensionParent(parsers, text);
+    if (!parentClass) return { file, callables: own, uncertain };
+    const parent = depth < MAX_PARENTS ? await readClassCallables(parsers, psr4, parentClass, depth + 1) : undefined;
+    uncertain ||= !parent || parent.uncertain;
+    return { file, callables: [...(parent?.callables ?? []), ...own], uncertain };
   }
   return undefined;
 }

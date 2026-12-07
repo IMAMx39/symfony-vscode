@@ -3,18 +3,32 @@
 // limitées aux valeurs connues statiquement.
 
 import { readFile } from 'node:fs/promises';
+import type { Node } from 'web-tree-sitter';
 import { normalizeTemplateName } from '../index/templateIndex';
 import { type Usage, UsageIndex } from '../index/usageIndex';
 import { type ParsedDocument, parseDocument } from '../parsing/documents';
 import type { Parsers } from '../parsing/parsers';
 import { stringNodeAt } from '../parsing/stringReferences';
 import { pathToUri } from '../project/uri';
+import { fileScope } from '../sources/php/phpNames';
 import { listUsageFiles } from '../sources/usages/usageFiles';
 import { findRouteReferences, isCertainRouteReference } from './routeReferences';
 import { findSymbolReferences } from './serviceReferences';
 import { findTemplateReferences } from './templateReferences';
 import { findTranslationReferences } from './translationReferences';
 import { templateCallVariables } from './twigVariables';
+
+/** `App\X::method` de la méthode qui contient le nœud (attributs compris) ; undefined hors méthode de classe. */
+function enclosingMethod(node: Node, namespace: string): string | undefined {
+  let method: Node | null = node;
+  while (method && method.type !== 'method_declaration') method = method.parent;
+  const name = method?.childForFieldName('name')?.text;
+  let cls: Node | null = method?.parent ?? null;
+  while (cls && cls.type !== 'class_declaration') cls = cls.parent;
+  const className = cls?.childForFieldName('name')?.text;
+  if (!name || !className) return undefined;
+  return `${namespace ? `${namespace}\\${className}` : className}::${name}`;
+}
 
 function byPosition(a: Usage, b: Usage): number {
   return a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character;
@@ -25,11 +39,24 @@ export function extractUsages(parsers: Parsers, doc: ParsedDocument): Usage[] {
   if (!file) return [];
   const usages: Usage[] = [];
 
+  let namespace: string | undefined;
   for (const ref of findTemplateReferences(parsers, doc)) {
     if (ref.dynamic || ref.name === '') continue;
     const node = stringNodeAt(doc, ref.range.start);
     const variables = node ? templateCallVariables(doc, node) : undefined;
-    usages.push({ kind: 'template', name: normalizeTemplateName(ref.name), path: file, range: ref.range, ...(variables ? { variables } : {}) });
+    let caller: string | undefined;
+    if (node && doc.grammar === 'php') {
+      namespace ??= fileScope(doc.tree.rootNode).namespace;
+      caller = enclosingMethod(node, namespace);
+    }
+    usages.push({
+      kind: 'template',
+      name: normalizeTemplateName(ref.name),
+      path: file,
+      range: ref.range,
+      ...(variables ? { variables } : {}),
+      ...(caller ? { caller } : {}),
+    });
   }
   for (const ref of findRouteReferences(parsers, doc)) {
     if (!ref.dynamic && ref.name !== '' && isCertainRouteReference(ref)) usages.push({ kind: 'route', name: ref.name, path: file, range: ref.range });

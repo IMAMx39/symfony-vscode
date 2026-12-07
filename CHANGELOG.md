@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and getters (`category` for `getCategory()`, `available` for `isAvailable()`), with types inferred from the
   controller (typed arguments, `new`, repository `find*()` calls, return types, docblocks, Doctrine associations)
   and followed through `for`, `set`, `include … with`, `|first`/`|last`, `loop` and component `this`.
+- **Rename (F2)** routes, translation keys, service IDs and parameters: declaration and static usages in PHP,
+  Twig and YAML, refused outside the project or for a name already taken.
+- **Workspace symbols (Ctrl+T)**: routes, templates, services, parameters, translation keys, components, events.
+- **Inlay hints**: translated text after `|trans` / `->trans()` (on by default), route path after `path()`,
+  `url()`, `generateUrl()` and `redirectToRoute()` (off by default). `symfony.inlayHints.*` settings.
+- Hovers on Twig filters, functions and tests (signature, extension), environment variables, events and components.
+- **Unknown Twig filters, functions and tests** reported when every Twig extension is known (compiled
+  container, Twig core read from `vendor/`). `symfony.diagnostics.twig` setting.
+- CodeLens « rendu par `XController::action` » at the top of a template, with the route of the action.
 
 ## [0.1.0] - 2026-12-01
 
