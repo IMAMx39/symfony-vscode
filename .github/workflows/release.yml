@@ -3,7 +3,7 @@
 # - Marketplace : publication de confiance (OIDC), sans jeton. Politique « Trusted Publishing » du
 #   publisher IMAMx39 : dépôt IMAMx39/symfony-vscode, workflow release.yml, sans environnement.
 #   (Les jetons Azure DevOps « All accessible organizations » ne fonctionnent plus depuis le 1er décembre 2026.)
-# - Open VSX : secret OVSX_PAT (jeton d'accès open-vsx.org).
+# - Open VSX : seulement si le secret OVSX_PAT (jeton d'accès open-vsx.org) existe ; ignoré sinon.
 name: Release
 
 on:
@@ -21,6 +21,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,11 +38,6 @@ jobs:
             exit 1
           fi
 
-      - name: Open VSX token must be configured
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: '[ -n "$OVSX_PAT" ] || { echo "::error::Missing secret OVSX_PAT"; exit 1; }'
-
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -50,8 +47,7 @@ jobs:
         run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath compass-symfony.vsix
 
       - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        if: env.OVSX_PAT != ''
         run: npx --yes ovsx@1.4.0 publish compass-symfony.vsix
 
       - name: GitHub release
