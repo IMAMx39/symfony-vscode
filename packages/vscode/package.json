@@ -2,7 +2,7 @@
   "name": "compass-symfony",
   "displayName": "Compass for Symfony",
   "description": "Unofficial Symfony support: completion, go to definition, references, CodeLens and diagnostics for routes, Twig, services, translations, Doctrine, forms, security, assets and events.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "IMAMx39",
   "license": "MIT",
   "author": {
@@ -88,6 +88,11 @@
       {
         "command": "symfony.showTranslations",
         "title": "Show translations",
+        "category": "Symfony"
+      },
+      {
+        "command": "symfony.diagnoseConfiguration",
+        "title": "Diagnose configuration",
         "category": "Symfony"
       }
     ],

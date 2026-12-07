@@ -88,6 +88,7 @@ import { workspaceSymbols } from './features/workspaceSymbols';
 import { symfonyInlayHints } from './features/inlayHints';
 import { twigCallableHover } from './features/twigCallableHover';
 import { twigCallableDiagnostics } from './features/twigDiagnostics';
+import { collectDiagnosis, formatDiagnosis } from './features/diagnose';
 import { componentHover } from './features/twigComponents';
 import type { TranslationContext } from './features/translationReferences';
 import type { Usage } from './index/usageIndex';
@@ -112,6 +113,8 @@ export const DEPRECATIONS_COMMAND = 'symfony.deprecations';
 /** Gestionnaire de traductions : tableau (sans argument) et modification d'une cellule. */
 export const TRANSLATION_TABLE_COMMAND = 'symfony.translationTable';
 export const SET_TRANSLATION_COMMAND = 'symfony.setTranslation';
+/** Diagnostic de la configuration de chaque projet : rapport Markdown (lance `bin/console --version`). */
+export const DIAGNOSE_COMMAND = 'symfony.diagnose';
 /** Notification serveur → client : état des index (StatusNotification), pour une barre d'état. */
 const STATUS_NOTIFICATION = 'symfony/status';
 const TRUST_NOTIFICATION = 'symfony/workspaceTrusted';
@@ -179,7 +182,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       inlayHintProvider: true,
       codeLensProvider: { resolveProvider: false },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
-      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND, TRANSLATION_TABLE_COMMAND, SET_TRANSLATION_COMMAND] },
+      executeCommandProvider: { commands: [REFRESH_COMMAND, STATUS_COMMAND, MATCH_URL_COMMAND, DEPRECATIONS_COMMAND, TRANSLATION_TABLE_COMMAND, SET_TRANSLATION_COMMAND, DIAGNOSE_COMMAND] },
     },
     serverInfo: { name: 'symfony-language-server', version: '0.0.1' },
   };
@@ -767,8 +770,27 @@ async function setTranslationCommand(input: unknown): Promise<SetTranslationResu
   return { applied, uri: pathToUri(result.file), created: result.created, ...(failureReason ? { error: failureReason } : {}) };
 }
 
+async function diagnoseCommand(): Promise<string> {
+  const projects = await Promise.all(
+    [...state.projects.values()].map((project) =>
+      collectDiagnosis({
+        root: project.root,
+        detection: project.settings.projectRoot !== '' ? 'setting' : 'auto',
+        settings: project.settings,
+        frameworkConstraint: project.project.frameworkBundleConstraint,
+        services: project.services,
+        status: projectStatus(project),
+        twigComplete: project.twigComplete,
+        trusted: state.consoleAllowed,
+      }),
+    ),
+  );
+  return formatDiagnosis({ folders: state.folders.map((f) => uriToPath(f.uri)), projects });
+}
+
 connection.onExecuteCommand(async ({ command, arguments: args }) => {
   if (command === STATUS_COMMAND) return formatStatus(currentStatus());
+  if (command === DIAGNOSE_COMMAND) return diagnoseCommand();
   if (command === TRANSLATION_TABLE_COMMAND) {
     const tables: TranslationTable[] = [];
     for (const project of state.projects.values()) if (project.translationsReady) tables.push(translationTable(translationTableContext(project)));

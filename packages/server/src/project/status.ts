@@ -48,7 +48,7 @@ const CONFIG_SOURCE_TEXT: Record<ProjectStatus['configSource'], string> = {
   builtin: 'table embarquée, sans diagnostic : Symfony 7.4+ ou console nécessaires',
 };
 
-function projectLines(p: ProjectStatus): string[] {
+export function projectLines(p: ProjectStatus): string[] {
   const routes =
     p.routeSource === 'debug:router' ? 'debug:router' : `analyse statique${p.routesComplete ? '' : ', incomplète'}`;
   const services = p.containerXml ? 'XML du conteneur + config' : 'config seule, sans XML du conteneur : lancer cache:warmup';

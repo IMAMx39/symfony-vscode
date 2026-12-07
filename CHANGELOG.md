@@ -6,8 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
+- **`Symfony: Diagnose configuration`**: report of what the extension sees for each project (root, versions,
+  settings, compiled container and its age, Docker paths, a real `bin/console` run, indexes), with the problems
+  found and how to fix them.
 - **Deprecations**: deprecations from the last container compilation (`var/cache/dev/*Deprecations.log`) are reported
   in the project's code and configuration (method or class named in the message, project file, deprecated
   configuration option), with Docker paths mapped back to the workspace. New `Symfony: Show deprecations` command

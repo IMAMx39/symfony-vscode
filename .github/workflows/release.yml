@@ -1,0 +1,64 @@
+# Publication : un tag `vX.Y.Z` poussé sur le dépôt publie l'extension sur le Visual Studio
+# Marketplace et l'Open VSX, puis crée la release GitHub avec le .vsix.
+# - Marketplace : publication de confiance (OIDC), sans jeton. Politique « Trusted Publishing » du
+#   publisher IMAMx39 : dépôt IMAMx39/symfony-vscode, workflow release.yml, sans environnement.
+#   (Les jetons Azure DevOps « All accessible organizations » ne fonctionnent plus depuis le 1er décembre 2026.)
+# - Open VSX : secret OVSX_PAT (jeton d'accès open-vsx.org).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write # release GitHub
+  id-token: write # jeton OIDC échangé contre un jeton de publication du Marketplace
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Tag and extension version must match
+        run: |
+          version=$(node -p "require('./packages/vscode/package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, but packages/vscode/package.json has version $version"
+            exit 1
+          fi
+
+      - name: Open VSX token must be configured
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: '[ -n "$OVSX_PAT" ] || { echo "::error::Missing secret OVSX_PAT"; exit 1; }'
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+
+      - name: Publish to the Visual Studio Marketplace (trusted publishing)
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath compass-symfony.vsix
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx@1.4.0 publish compass-symfony.vsix
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Notes : la section de cette version dans CHANGELOG.md.
+          awk -v v="$version" 'index($0, "## [" v "]") == 1 {found=1; next} found && index($0, "## [") == 1 {exit} found' CHANGELOG.md > release-notes.md
+          gh release create "$GITHUB_REF_NAME" compass-symfony.vsix --title "$GITHUB_REF_NAME" --notes-file release-notes.md

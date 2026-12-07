@@ -227,6 +227,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand('symfony.showTranslations', () => {
       if (client) TranslationsPanel.show(context, client);
     }),
+    vscode.commands.registerCommand('symfony.diagnoseConfiguration', async () => {
+      const report = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: 'Symfony : diagnostic de la configuration…' },
+        () => vscode.commands.executeCommand<string | null>('symfony.diagnose'),
+      );
+      const content = report ?? '# Diagnostic Compass for Symfony\n\nServeur Symfony indisponible : voir la sortie « Symfony ».\n';
+      const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content });
+      await vscode.window.showTextDocument(doc, { preview: false });
+    }),
     vscode.commands.registerCommand('symfony.showStatus', async () => {
       const text = await vscode.commands.executeCommand<string | null>('symfony.status');
       const refresh = 'Rafraîchir l’index';

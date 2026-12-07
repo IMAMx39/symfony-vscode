@@ -6,6 +6,7 @@
 //   cwd                           → écrit le répertoire courant
 //   debug:router --format=json    → données figées (test/data/debug-router.json)
 //   cache:warmup                  → succès
+//   --version                     → version de Symfony (comme la vraie console)
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -29,6 +30,9 @@ switch (cmd) {
     break;
   case 'debug:router':
     process.stdout.write(fs.readFileSync(path.join(__dirname, '../data/debug-router.json')));
+    break;
+  case '--version':
+    process.stdout.write('Symfony 7.4.0 (env: dev, debug: true) #StandWithUkraine https://sf.to/ukraine\n');
     break;
   case 'cache:warmup':
     process.stdout.write(' [OK] Cache warmed.');

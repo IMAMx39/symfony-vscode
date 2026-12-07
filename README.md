@@ -144,6 +144,11 @@ Compass runs a language server that builds in-memory indexes of your project:
 Indexing runs in the background and is updated as files change.
 **`Symfony: Refresh index`** runs `cache:warmup` and rebuilds everything.
 **`Symfony: Show index status`** prints what was indexed.
+**`Symfony: Diagnose configuration`** opens a report of what the extension sees for each project: detected root,
+Symfony version, settings, compiled container (found, age, older than your configuration), Docker paths
+(`kernel.project_dir` of the container compared with `symfony.dockerWorkdir`), a real `bin/console` run with the
+exact command line, and the state of each index, with the problems found and how to fix them first.
+Attach it when you report an issue.
 
 ### Workspace Trust
 
@@ -162,6 +167,8 @@ In restricted mode, Compass still works through static analysis.
 ```
 
 Paths reported by the container are mapped back to your workspace through `symfony.dockerWorkdir`.
+If something does not work, run **`Symfony: Diagnose configuration`**: it tests the console in the container
+and tells you which setting to change.
 
 ## Settings
 

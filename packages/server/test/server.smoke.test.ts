@@ -1169,6 +1169,37 @@ describe('serveur LSP : confort au quotidien (jalon 17)', () => {
   });
 });
 
+describe('serveur LSP : diagnostic de la configuration (jalon 18)', () => {
+  let session: Session | undefined;
+  afterEach(async () => {
+    if (!session) return;
+    const { connection, child } = session;
+    session = undefined;
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('shutdown timeout')), 2000));
+      await Promise.race([connection.sendRequest(ShutdownRequest.type), timeout]);
+      await connection.sendNotification(ExitNotification.type);
+    } catch {
+      // le processus a peut-être déjà quitté
+    }
+    connection.dispose();
+    child.kill();
+  });
+
+  it('commande symfony.diagnose : rapport Markdown avec le test de la console', async () => {
+    const s = startServer({ ...fakeConsoleSettings, containerXmlPath: path.join(serverRoot, 'test/data/container.xml') });
+    session = s;
+    await initialize(s, fixtureRoot, { workspaceTrusted: true });
+    await s.waitForLog(/Indexing complete/);
+    const report = (await s.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.diagnose', arguments: [] })) as string;
+    expect(report).toContain('# Diagnostic Compass for Symfony');
+    expect(report).toContain(`## ${fixtureRoot}`);
+    expect(report).toContain('Symfony 7.4.0 (env: dev, debug: true)');
+    // XML figé compilé dans /app (comme sous Docker) avec l'exécuteur local : conseil Docker.
+    expect(report).toContain('Le conteneur a été compilé dans /app (Docker ?)');
+  });
+});
+
 async function waitForLabels(s: Session, uri: string, ok: (labels: string[]) => boolean): Promise<string[]> {
   const started = Date.now();
   for (;;) {
