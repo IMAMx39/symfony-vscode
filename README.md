@@ -138,6 +138,8 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
   (Symfony 8 itself no longer loads XML routes).
 - Optional: PHP (locally or in Docker) to run `bin/console`. Without it, Compass relies on static analysis only.
 
+New to Compass? Run **`Welcome: Open Walkthrough…`** and pick “Get started with Compass for Symfony”.
+
 ## How it works
 
 Compass runs a language server that builds in-memory indexes of your project:

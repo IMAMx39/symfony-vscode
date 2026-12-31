@@ -36,6 +36,23 @@ describe('traductions du client', () => {
     for (const text of [...client, webview]) expect(text.split('\n').filter((l) => FRENCH.test(l))).toEqual([]);
   });
 
+  it('page de bienvenue : médias dans les deux langues, commandes existantes', () => {
+    const { contributes } = JSON.parse(read('package.json')) as {
+      contributes: { commands: Array<{ command: string }>; walkthroughs: Array<{ steps: Array<{ media: { markdown: string }; completionEvents?: string[] }> }> };
+    };
+    const steps = contributes.walkthroughs.flatMap((w) => w.steps);
+    expect(steps.length).toBeGreaterThan(0);
+    for (const { media } of steps) {
+      expect(read(media.markdown)).not.toMatch(FRENCH);
+      expect(read(media.markdown.replace(/\.md$/, '.nls.fr.md')).trim()).not.toBe('');
+    }
+    const known = new Set(contributes.commands.map((c) => c.command));
+    const texts = [...Object.values(json('package.nls.json')), ...Object.values(json('package.nls.fr.json')), ...steps.flatMap((s) => s.completionEvents ?? [])];
+    const used = texts.flatMap((t) => [...t.matchAll(/ommand:(symfony\.\w+)/g)].map((m) => m[1]!));
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((c) => !known.has(c))).toEqual([]);
+  });
+
   it('traduit le manifeste', () => {
     const manifest = read('package.json');
     const keys = [...manifest.matchAll(/"%([\w.]+)%"/g)].map((m) => m[1]!).sort();
@@ -44,6 +61,10 @@ describe('traductions du client', () => {
     expect((JSON.parse(manifest) as { l10n?: string }).l10n).toBe('./l10n');
     expect(Object.keys(json('package.nls.json')).sort()).toEqual(keys);
     expect(Object.keys(json('package.nls.fr.json')).sort()).toEqual(keys);
+    // VS Code n'interprète pas le Markdown des descriptions de la page de bienvenue (liens exceptés).
+    for (const file of ['package.nls.json', 'package.nls.fr.json']) {
+      for (const [key, text] of Object.entries(json(file))) if (key.startsWith('walkthrough.')) expect(text).not.toContain('`');
+    }
     for (const text of Object.values(json('package.nls.json'))) expect(text).not.toMatch(FRENCH);
   });
 });

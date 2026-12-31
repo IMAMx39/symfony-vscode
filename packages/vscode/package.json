@@ -229,7 +229,75 @@
           "description": "%config.accessCodeLens%"
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "getStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "icon": "images/icon.png",
+        "steps": [
+          {
+            "id": "project",
+            "title": "%walkthrough.project.title%",
+            "description": "%walkthrough.project.description%",
+            "media": {
+              "markdown": "walkthrough/project.md"
+            },
+            "completionEvents": [
+              "onCommand:symfony.showStatus"
+            ]
+          },
+          {
+            "id": "trust",
+            "title": "%walkthrough.trust.title%",
+            "description": "%walkthrough.trust.description%",
+            "media": {
+              "markdown": "walkthrough/trust.md"
+            },
+            "when": "!isWorkspaceTrusted"
+          },
+          {
+            "id": "console",
+            "title": "%walkthrough.console.title%",
+            "description": "%walkthrough.console.description%",
+            "media": {
+              "markdown": "walkthrough/console.md"
+            }
+          },
+          {
+            "id": "docker",
+            "title": "%walkthrough.docker.title%",
+            "description": "%walkthrough.docker.description%",
+            "media": {
+              "markdown": "walkthrough/docker.md"
+            },
+            "completionEvents": [
+              "onSettingChanged:symfony.executor"
+            ]
+          },
+          {
+            "id": "diagnose",
+            "title": "%walkthrough.diagnose.title%",
+            "description": "%walkthrough.diagnose.description%",
+            "media": {
+              "markdown": "walkthrough/diagnose.md"
+            },
+            "completionEvents": [
+              "onCommand:symfony.diagnoseConfiguration"
+            ]
+          },
+          {
+            "id": "explore",
+            "title": "%walkthrough.explore.title%",
+            "description": "%walkthrough.explore.description%",
+            "media": {
+              "markdown": "walkthrough/explore.md"
+            }
+          }
+        ]
+      }
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "^12.0.0"

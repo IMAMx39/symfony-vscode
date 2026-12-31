@@ -21,5 +21,19 @@
   "config.inlayHints.translations": "Show the translation (default locale) after translation keys: 'key'|trans, ->trans('key'), t('key').",
   "config.inlayHints.routes": "Show the path of the route after its name: path('name'), url('name'), generateUrl('name'), redirectToRoute('name').",
   "config.codeLens": "Show the CodeLens: routes (methods, path, usages) above controller actions, number of usages at the top of templates.",
-  "config.accessCodeLens": "Show who can access each controller action, above it: firewall, access_control rule, #[IsGranted] and denyAccessUnlessGranted() (requires symfony.codeLens)."
+  "config.accessCodeLens": "Show who can access each controller action, above it: firewall, access_control rule, #[IsGranted] and denyAccessUnlessGranted() (requires symfony.codeLens).",
+  "walkthrough.project.title": "Open your Symfony project",
+  "walkthrough.project.description": "Compass finds the project on its own: a composer.json that requires symfony/framework-bundle, in the opened folder or its subfolders (two levels deep).\n[Open Folder](command:vscode.openFolder)\n[Show Index Status](command:symfony.showStatus)\nProject somewhere else? [Set its root](command:workbench.action.openSettings?%5B%22symfony.projectRoot%22%5D).",
+  "walkthrough.trust.title": "Trust the folder",
+  "walkthrough.trust.description": "bin/console runs the PHP code of your project, so Compass only runs it in a trusted folder. Without trust, static analysis still works.\n[Manage Workspace Trust](command:workbench.trust.manage)",
+  "walkthrough.console.title": "PHP on this machine",
+  "walkthrough.console.description": "By default, Compass runs php bin/console. If php is not in your PATH, give its full path.\n[Set the PHP Path](command:workbench.action.openSettings?%5B%22symfony.phpPath%22%5D)\nYour project runs in Docker? Go to the next step.",
+  "walkthrough.docker.title": "PHP in Docker",
+  "walkthrough.docker.description": "Set the executor to docker, then give the PHP service of your compose.yaml and the project folder in the container.\n[Open Docker Settings](command:workbench.action.openSettings?%5B%22symfony.executor%20symfony.docker%22%5D)",
+  "walkthrough.diagnose.title": "Check that everything works",
+  "walkthrough.diagnose.description": "The report runs the console for real and lists the problems found, with a fix for each one.\n[Diagnose Configuration](command:symfony.diagnoseConfiguration)",
+  "walkthrough.explore.title": "Find your way around",
+  "walkthrough.explore.description": "Ctrl+click a route, a template or a service, or jump straight to a controller from a URL.\n[Go to Route from URL](command:symfony.goToRouteFromUrl)\n[Show Translations](command:symfony.showTranslations)",
+  "walkthrough.title": "Get started with Compass for Symfony",
+  "walkthrough.description": "Connect Compass to your project: trust, PHP console, Docker."
 }

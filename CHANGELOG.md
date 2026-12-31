@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `live_action()`, from `#[LiveProp]`, `#[LiveAction]` and `#[LiveArg]`.
 - **English messages**: diagnostics, hovers, CodeLens, reports, settings and the translation manager are now in
   English by default, and stay in French when VS Code is in French.
+- **Getting started page** (`Welcome: Open Walkthrough…`): project detection, Workspace Trust, local PHP or Docker,
+  and a final check of the configuration.
 - Symfony 8 support, checked against a Symfony 8.1 project.
 
 ### Fixed
