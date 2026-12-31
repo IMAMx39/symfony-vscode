@@ -224,7 +224,8 @@ function applyComment(node: ConfigNode, comment: string | undefined): void {
     const dep = /^Deprecated: ([\s\S]*)$/.exec(segment);
     if (d) node.default = d[1]!;
     else if (dep) node.deprecated = dep[1]!;
-    else if (segment) docs.push(segment);
+    // « Resolved at compile time » (Symfony 8, nœuds activables) n'apprend rien à l'utilisateur.
+    else if (segment && segment !== 'Resolved at compile time') docs.push(segment);
   }
   if (docs.length > 0) node.doc = docs.join(' ');
 }

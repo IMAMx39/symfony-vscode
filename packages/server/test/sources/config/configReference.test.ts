@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinConfigReference, loadConfigReference } from '../../../src/sources/config/configReference';
-import { type ConfigNode, keyPaths, nodeAt } from '../../../src/sources/config/configTree';
+import { type ConfigNode, childNode, keyPaths, nodeAt } from '../../../src/sources/config/configTree';
 import { parseDumpReference, parseExtensionAliases } from '../../../src/sources/config/dumpReference';
 import { parseReferenceShapes } from '../../../src/sources/config/referenceShapes';
 import { fixtureRoot, serverRoot } from '../../helpers';
@@ -110,5 +110,35 @@ describe('choix de la source', () => {
     };
     expect(await loadConfigReference(root, failing)).toMatchObject({ source: 'builtin', reliable: false });
     expect(await loadConfigReference(root)).toMatchObject({ source: 'builtin', reliable: false });
+  });
+});
+
+describe('formes de config/reference.php (Symfony 8)', () => {
+  it('`array<X>` sans type de clé = noms libres ; « Resolved at compile time » n’est pas de la documentation', () => {
+    const text = `<?php
+/**
+ * @psalm-type SecurityConfig = array{
+ *     firewalls?: array<array{ // Default: []
+ *         lazy?: bool|Param, // Default: false
+ *     }>,
+ *     access_control?: list<array{ // Default: []
+ *         path?: scalar|Param|null,
+ *     }>,
+ *     csrf?: bool|array{
+ *         enabled?: bool|Param, // Resolved at compile time // Default: true
+ *     },
+ * }
+ * @psalm-type ConfigType = array{
+ *     security?: SecurityConfig,
+ * }
+ */
+`;
+    const security = parseReferenceShapes(text).get('security')!;
+    expect(security.children!.get('firewalls')).toMatchObject({ prototypeKind: 'map' });
+    expect(childNode(security.children!.get('firewalls')!, 'main')?.children?.has('lazy')).toBe(true);
+    expect(security.children!.get('access_control')).toMatchObject({ prototypeKind: 'list' });
+    const enabled = security.children!.get('csrf')!.children!.get('enabled')!;
+    expect(enabled.default).toBe('true');
+    expect(enabled.doc).toBeUndefined();
   });
 });
