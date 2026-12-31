@@ -1,0 +1,9 @@
+# Default configuration for extension with alias: "live_component"
+live_component:
+
+    # The secret used to compute fingerprints and checksums
+    secret:               '%kernel.secret%'
+
+    # The default fetch credentials mode for all Live Components ('same-origin', 'include', 'omit')
+    fetch_credentials:    same-origin # One of "same-origin"; "include"; "omit"
+

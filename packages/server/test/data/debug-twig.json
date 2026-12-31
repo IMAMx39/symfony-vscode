@@ -201,6 +201,16 @@
             "cva"
         ],
         "ux_controller_link_tags": [],
+        "component_url": [
+            "name",
+            "props = []"
+        ],
+        "live_action": [
+            "actionName",
+            "parameters = []",
+            "modifiers = []",
+            "event = null"
+        ],
         "reading_time": [
             "text"
         ],

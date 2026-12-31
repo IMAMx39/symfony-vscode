@@ -15,7 +15,7 @@ const at = (root: ConfigNode | undefined, p: string) => nodeAt(root, p.split('.'
 
 describe('formes de config/reference.php (Symfony 7.4)', () => {
   it('une entrée par extension (clé racine)', () => {
-    expect([...extensions.keys()]).toEqual(['framework', 'twig', 'doctrine', 'twig_component', 'security', 'stimulus']);
+    expect([...extensions.keys()]).toEqual(['framework', 'twig', 'doctrine', 'twig_component', 'security', 'stimulus', 'live_component']);
   });
 
   it('types, défaut, documentation et emplacement', () => {

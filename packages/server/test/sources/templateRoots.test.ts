@@ -141,6 +141,7 @@ describe('discoverTemplateRoots', () => {
             ['Doctrine', path.join(fixtureRoot, 'vendor/doctrine/doctrine-bundle/templates')],
             ['TwigComponent', path.join(fixtureRoot, 'vendor/symfony/ux-twig-component/templates')],
             ['Security', path.join(fixtureRoot, 'vendor/symfony/security-bundle/Resources/views')],
+            ['LiveComponent', path.join(fixtureRoot, 'vendor/symfony/ux-live-component/templates')],
           ]
         : []),
       ['', path.join(fixtureRoot, 'templates')],

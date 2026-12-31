@@ -6,8 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Stimulus**: completion, go to definition and hover for `data-action`, targets, values, classes and outlets in
+  templates, and for the arguments of `stimulus_action()`, `stimulus_target()` and `stimulus_controller()`.
+- **Live Components**: completion, go to definition and hover for `data-model`, `data-live-action-param` and
+  `live_action()`, from `#[LiveProp]`, `#[LiveAction]` and `#[LiveArg]`.
+- Symfony 8 support, checked against a Symfony 8.1 project.
+
+### Security
+
+- Updated `minimatch`, bundled with the extension, to fix published advisories.
+
 ### Changed
 
+- The extension is about half its previous size (minified code).
 - New icon: a simpler compass in the same style as Gitlo, Bip and Creno, easier to read at small sizes.
 
 ## [0.2.0] - 2026-12-07

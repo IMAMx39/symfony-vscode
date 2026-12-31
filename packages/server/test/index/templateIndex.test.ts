@@ -42,6 +42,7 @@ describe('TemplateIndex sur la fixture', () => {
       'base.html.twig',
       'components/Alert.html.twig',
       'components/Button/Primary.html.twig',
+      'components/ProductSearch.html.twig',
       'components/card.html.twig',
       'home/_hero.html.twig',
       'home/about.html.twig',

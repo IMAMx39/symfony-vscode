@@ -40,6 +40,7 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { runConsole } from './console/executor';
 import { assetCompletion, assetDefinition } from './features/assets';
+import { type StimulusContext, stimulusCompletion, stimulusDefinition, stimulusHover } from './features/stimulus';
 import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
 import { type ConfigKeyContext, configDiagnostics, configKeyCompletion, configKeyDefinition, configKeyHover } from './features/configKeys';
@@ -1011,12 +1012,21 @@ function withSymfony<T>(fn: (ctx: SymfonyContext, doc: ParsedDocument, position:
   };
 }
 
+function withStimulus<T>(fn: (ctx: StimulusContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const twig = twigContextFor(doc);
+    const symfony = twig ? symfonyContextFor(doc) : undefined;
+    return twig && symfony ? fn({ ...twig, assets: symfony.assets }, doc, position) : null;
+  };
+}
+
 // Jalon 10 en tête : `%env(…)%` passe avant les `%paramètres%`, asset('…') et is_granted('…') avant Twig.
 const completionProviders: Array<Provider<CompletionItem[]>> = [
   withSymfony(envCompletion),
   withSymfony(roleCompletion),
   withSymfony(eventCompletion),
   withSymfony(assetCompletion),
+  withStimulus(stimulusCompletion),
   withConfig(configKeyCompletion),
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
@@ -1032,6 +1042,7 @@ const definitionProviders: Array<Provider<LocationLink[]>> = [
   withSymfony(roleDefinition),
   withSymfony(eventDefinition),
   withSymfony(assetDefinition),
+  withStimulus(stimulusDefinition),
   withTemplates(templateDefinition),
   withRoutes(routeDefinition),
   withServices(serviceDefinition),
@@ -1050,6 +1061,7 @@ const hoverProviders: Array<Provider<Hover>> = [
   withConfig(configKeyHover),
   withSymfony(envHover),
   withSymfony(eventHover),
+  withStimulus(stimulusHover),
   withTwig(componentHover),
   withTwig(twigCallableHover),
   withTwig(twigHover),

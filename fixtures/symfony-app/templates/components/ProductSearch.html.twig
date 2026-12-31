@@ -1,0 +1,5 @@
+<div {{ attributes }}>
+    <input type="search" data-model="debounce(300)|query">
+    <button data-action="live#action" data-live-action-param="save">Enregistrer</button>
+    <button {{ live_action('select', {productId: 1}) }}>Choisir</button>
+</div>

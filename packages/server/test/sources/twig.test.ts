@@ -208,6 +208,8 @@ class Search { public function __construct(public string $query = '', private in
     expect(index.all().map((c) => [c.name, c.class?.fqcn ?? null, c.template])).toEqual([
       ['Alert', 'App\\Twig\\Components\\Alert', 'components/Alert.html.twig'],
       ['Button:Primary', null, 'components/Button/Primary.html.twig'],
+      // Seule la classe d'Alert est donnée : sans la sienne, ProductSearch passe pour anonyme.
+      ['ProductSearch', null, 'components/ProductSearch.html.twig'],
       ['card', null, 'components/card.html.twig'],
     ]);
     expect(index.forTemplate('components/Alert.html.twig')?.name).toBe('Alert');

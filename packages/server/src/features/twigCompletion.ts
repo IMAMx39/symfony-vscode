@@ -16,7 +16,7 @@ import { memberCompletion } from './twigMembers';
 import { type LocalVariableKind, localVariables } from './twigVariables';
 
 /** `|` : filtres. `<twig:` se complète à la frappe du nom (`:` serait trop fréquent dans les hashes). */
-export const TWIG_TRIGGER_CHARACTERS = ['|'];
+export const TWIG_TRIGGER_CHARACTERS = ['|', '#'];
 
 const LOCAL_DETAIL: Record<LocalVariableKind, string> = {
   set: '{% set %}',

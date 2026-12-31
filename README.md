@@ -89,6 +89,14 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 
 ![Environment variables in YAML](docs/images/env-completion.png)
 
+### Stimulus and Live Components
+
+- **Stimulus** in your templates: `data-action="click->hello#greet"`, `data-hello-target`, and the `data-hello-…-value`,
+  `-class` and `-outlet` attributes, read from the controller (JavaScript or TypeScript). Also in `stimulus_action()`,
+  `stimulus_target()` and the values of `stimulus_controller()`. Completion, go to definition and hover.
+- **Live Components**, in the component's template: `data-model` (writable `#[LiveProp]`, with paths such as
+  `product.name`), `data-live-action-param` and `live_action()` (`#[LiveAction]`), and the parameters of `#[LiveArg]`.
+
 ### Bundle configuration
 
 - In `config/packages/*.yaml` (including `when@dev` blocks): completion of every bundle option, nested
@@ -210,6 +218,8 @@ and tells you which setting to change.
   JSON catalogues are shown but cannot be edited.
 - Bundle options: shortcuts handled by Symfony's own normalization are accepted (singular forms, named rate
   limiters or locks), so a few mistakes in them may go unreported.
+- Stimulus and Live Components: members inherited from a parent class or added by a trait are not listed, and
+  unknown names are not reported.
 - Rename does not move template files, and does not rename keys built from variables or nested YAML keys
   whose parent would change (only the last segment can be renamed).
 - Messages and diagnostics are currently in French.
