@@ -164,7 +164,7 @@ td.cell.missing {
 }
 
 td.cell.missing::before {
-  content: 'manquante';
+  content: attr(data-placeholder);
   font-style: italic;
   color: var(--vscode-editorError-foreground);
 }

@@ -53,6 +53,11 @@ describe('traductions du client', () => {
     expect(used.filter((c) => !known.has(c))).toEqual([]);
   });
 
+  it('n’écrit aucun texte dans la feuille de style', () => {
+    const contents = [...read('media/translations.css').matchAll(/content:\s*([^;]+);/g)].map((m) => m[1]!);
+    expect(contents.filter((c) => /['"].*[a-z]/i.test(c))).toEqual([]);
+  });
+
   it('traduit le manifeste', () => {
     const manifest = read('package.json');
     const keys = [...manifest.matchAll(/"%([\w.]+)%"/g)].map((m) => m[1]!).sort();

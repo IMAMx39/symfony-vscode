@@ -18,7 +18,7 @@ through the things Symfony wires together by name.
 It works alongside a PHP extension such as Intelephense, which keeps handling generic PHP
 (types, classes, methods). Compass only deals with what is specific to Symfony.
 
-![Route completion in Twig](docs/images/route-completion.png)
+![Completing a route, its parameter and an entity property in Twig, then jumping to the controller](docs/images/demo.gif)
 
 ## Features
 
@@ -36,7 +36,7 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
   `POST /contact`) and jump to the controller action. Routes are matched like Symfony does (requirements,
   optional parameters, HTTP methods, trailing slash redirects), in the router's order when `debug:router` ran.
 
-![CodeLens on controller actions](docs/images/codelens.png)
+![CodeLens on controller actions: route, usages and who can access the page](docs/images/codelens.png)
 
 ### Twig
 
@@ -54,6 +54,7 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - CodeLens at the top of a template: number of usages and the controller actions that render it
   (`rendered by HomeController::about · GET /about`).
 
+![Properties of an entity in a Twig template](docs/images/twig-properties.png)
 ![Twig filters with signatures](docs/images/twig-filters.png)
 ![Quick fix: create the missing template](docs/images/quick-fix.png)
 
@@ -71,6 +72,8 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
   every catalogue. Filter by domain, search keys and values, show incomplete keys only, see the usages of
   each key. Double-click a cell to edit it: only the value changes in the catalogue (the YAML scalar or the
   XLIFF `<target>`), a missing key is added, a missing catalogue is created, and the file is saved for you.
+
+![Translation manager: every key in every locale](docs/images/translations.png)
 
 ### Doctrine and forms
 

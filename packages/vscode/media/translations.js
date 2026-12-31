@@ -165,7 +165,7 @@
         const title = cell
           ? t('{0} — double-click to edit, Ctrl+click to open', cell.file || t('saving'))
           : t('Missing — double-click to add');
-        return `<td class="${classes.join(' ')}" data-locale="${escapeHtml(locale)}" tabindex="0" title="${escapeHtml(title)}">${cell ? escapeHtml(cell.value) : ''}</td>`;
+        return `<td class="${classes.join(' ')}"${cell ? '' : ` data-placeholder="${escapeHtml(t('missing'))}"`} data-locale="${escapeHtml(locale)}" tabindex="0" title="${escapeHtml(title)}">${cell ? escapeHtml(cell.value) : ''}</td>`;
       })
       .join('');
     return (

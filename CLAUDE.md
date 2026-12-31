@@ -198,7 +198,8 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Stimulus et Live Components dans les templates : complétion, définition et survol (tests unitaires et de bout en bout).
 - [x] Messages en anglais, traduits en français (client, manifeste et serveur).
 - [x] Page de bienvenue (walkthrough) : console, Docker, Workspace Trust.
-- [ ] README : GIF et captures des points forts ; CHANGELOG ; version 0.3.0.
+- [x] README : GIF et captures des points forts.
+- [ ] CHANGELOG ; version 0.3.0.
 - [ ] **Acceptation** : vérification manuelle dans l'Extension Host, publication.
 
 ## Décisions techniques
@@ -257,7 +258,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - Nom public : « Compass for Symfony » (identifiant `compass-symfony`), extension communautaire non affiliée à Symfony SAS (mention dans le README) ; icône originale (`packages/vscode/images/icon.svg` → `icon.png`, rendue avec Edge headless), sans le logo Symfony. Les réglages et commandes gardent le préfixe `symfony.` ; titres des commandes en anglais. Dépôt : `github.com/IMAMx39/symfony-vscode` (public).
 - Langue des messages : texte anglais dans le code, table française à côté ; français si l'éditeur est en français, anglais sinon. Serveur : `t('… {0}', x)` (`src/i18n/index.ts`, table `fr.json`), langue = `InitializeParams.locale` ; toujours une chaîne littérale, lue à l'affichage (jamais dans une constante de module : utiliser une fonction). Client : `vscode.l10n.t`, `l10n/bundle.l10n.fr.json`, transmis à la webview par `data-l10n` ; manifeste : `package.nls.json` / `package.nls.fr.json`. Journaux et erreurs internes : anglais seulement. Les tests tournent en français (`test/setup.ts`) ; `i18n.test.ts` et `packages/vscode/test/l10n.test.ts` vérifient que chaque message est traduit, sans reste, et qu'aucun texte français n'est écrit dans le code.
 - Page de bienvenue : `contributes.walkthroughs` (`getStarted`), textes dans `package.nls*.json`, panneaux de droite dans `packages/vscode/walkthrough/<étape>.md` et `<étape>.nls.fr.md` (suffixe lu par VS Code selon sa langue) ; pas de Markdown dans les descriptions (liens seulement) ; l'étape « approuver le dossier » n'apparaît que si le dossier ne l'est pas.
-- Documentation : README et CHANGELOG en anglais à la racine (page GitHub), copiés dans `packages/vscode` le temps de `npm run package` (`scripts/package.mjs`) ; vsce réécrit les liens relatifs vers le dépôt (`--baseContentUrl`, `--baseImagesUrl`). Captures (`docs/images/`) générées en pilotant un VS Code isolé par CDP (profil et extensions temporaires, fixture non modifiée).
+- Documentation : README et CHANGELOG en anglais à la racine (page GitHub), copiés dans `packages/vscode` le temps de `npm run package` (`scripts/package.mjs`) ; vsce réécrit les liens relatifs vers le dépôt (`--baseContentUrl`, `--baseImagesUrl`). Captures et GIF (`docs/images/`) générés en pilotant un VS Code isolé, en anglais, par CDP (profil et extensions temporaires, sur une copie de la fixture au contenu de démonstration anglais).
 - CI (`.github/workflows/ci.yml`) : `npm ci`, typecheck et tests sous ubuntu-latest et windows-latest, Node 22, sans PHP ni Composer (tests dépendant de `vendor/` ignorés) ; le `.vsix` est publié en artefact. `.gitattributes` impose LF (positions des tests identiques sous Windows).
 
 ## Règles de code

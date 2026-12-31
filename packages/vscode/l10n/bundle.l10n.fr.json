@@ -59,5 +59,6 @@
   "saving": "en cours d’enregistrement",
   "Missing — double-click to add": "Manquante — double-clic pour ajouter",
   "Go to declaration": "Aller à la déclaration",
-  "Error: {0}": "Erreur : {0}"
+  "Error: {0}": "Erreur : {0}",
+  "missing": "manquante"
 }
