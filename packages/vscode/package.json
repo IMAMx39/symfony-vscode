@@ -19,8 +19,8 @@
   "homepage": "https://github.com/IMAMx39/symfony-vscode#readme",
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#1b2b34",
-    "theme": "dark"
+    "color": "#f2f1ee",
+    "theme": "light"
   },
   "engines": {
     "vscode": "^1.91.0"

@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- New icon: a simpler compass in the same style as Gitlo, Bip and Creno, easier to read at small sizes.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
