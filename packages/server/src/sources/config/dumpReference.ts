@@ -95,6 +95,8 @@ export function parseDumpReference(text: string): { alias: string; node: ConfigN
       if (pending.length > 0) pending.push('');
       continue;
     }
+    // Avertissement PHP écrit avant le YAML (php.ini : module chargé deux fois…).
+    if (alias === undefined && /^(?:PHP )?(?:Warning|Notice|Deprecated): /.test(raw)) continue;
     const indent = raw.length - raw.trimStart().length;
     const line = raw.trim();
 

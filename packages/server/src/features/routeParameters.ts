@@ -11,6 +11,7 @@ import {
   type Range,
 } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import { type RouteInfo, type RouteParameter, routeParameters } from '../index/routeIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { stringNodeAt, stringNodeReference } from '../parsing/stringReferences';
@@ -80,8 +81,8 @@ export function routeParameterDiagnostics(ctx: RouteContext, doc: ParsedDocument
       range: call.range,
       message:
         missing.length === 1
-          ? `Paramètre requis manquant pour la route « ${route.name} » : ${missing[0]}`
-          : `Paramètres requis manquants pour la route « ${route.name} » : ${missing.join(', ')}`,
+          ? t('Missing required parameter for route "{0}": {1}', route.name, missing[0]!)
+          : t('Missing required parameters for route "{0}": {1}', route.name, missing.join(', ')),
       source: 'symfony',
       code: 'route-parameter-missing',
       data: { route: route.name, missing },
@@ -107,8 +108,8 @@ function inside(node: Node, p: Position): boolean {
 }
 
 function detail(p: RouteParameter): string {
-  const base = p.required ? 'requis' : `facultatif (défaut ${String(p.default)})`;
-  return p.requirement !== undefined ? `${base}, exigence ${p.requirement}` : base;
+  const base = p.required ? t('mandatory') : t('optional (default {0})', String(p.default));
+  return p.requirement !== undefined ? `${base}, ${t('requirement {0}', p.requirement)}` : base;
 }
 
 /** Mot (identifiant) autour de la position, sur sa ligne. */

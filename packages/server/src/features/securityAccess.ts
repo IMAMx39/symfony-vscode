@@ -9,6 +9,7 @@
 
 import type { CodeLens, Location, Position } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import type { RouteIndex, RouteInfo, SourceLocation } from '../index/routeIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
@@ -62,9 +63,9 @@ export function accessRuleFor(config: SecurityConfig, path: string, methods: rea
     const notes: string[] = [];
     if (rule.methods.length > 0) {
       if (methods.length > 0 && !methods.some((m) => rule.methods.includes(m))) continue;
-      if (methods.length === 0 || methods.some((m) => !rule.methods.includes(m))) notes.push(`${rule.methods.join('|')} seulement`);
+      if (methods.length === 0 || methods.some((m) => !rule.methods.includes(m))) notes.push(t('{0} only', rule.methods.join('|')));
     }
-    if (rule.conditions.length > 0) notes.push(`sous condition : ${rule.conditions.join(', ')}`);
+    if (rule.conditions.length > 0) notes.push(t('conditional: {0}', rule.conditions.join(', ')));
     return notes.length > 0 ? { rule, note: notes.join(', ') } : { rule };
   }
   return {};
@@ -146,22 +147,23 @@ function routeAccess(config: SecurityConfig, route: RouteInfo, guards: readonly 
   const path = samplePath(route);
   const { firewall, conditional } = firewallFor(config, path, route.methods);
   const required = [...new Set(guards.map((g) => g.attribute))];
-  const warning = required.length > 0 ? ` · ⚠ ${required.join(' et ')} exigé sans utilisateur connecté` : '';
+  const and = ` ${t('and')} `;
+  const warning = required.length > 0 ? ` · ⚠ ${t('{0} required without a logged-in user', required.join(and))}` : '';
   const guardLocations = guards.map((g) => g.location);
-  if (!firewall) return { title: `🔓 hors de tout pare-feu${warning}`, locations: guardLocations };
+  if (!firewall) return { title: `🔓 ${t('outside any firewall')}${warning}`, locations: guardLocations };
   if (!firewall.securityEnabled) {
-    return { title: `🔓 sécurité désactivée (pare-feu ${firewall.name})${warning}`, locations: [firewall.location, ...guardLocations] };
+    return { title: `🔓 ${t('security disabled (firewall {0})', firewall.name)}${warning}`, locations: [firewall.location, ...guardLocations] };
   }
 
   const { rule, note } = accessRuleFor(config, path, route.methods);
   const groups: string[] = [];
   const roles = rule?.roles.filter((r) => r !== 'PUBLIC_ACCESS') ?? [];
-  if (rule && roles.length > 0 && roles.length === rule.roles.length) groups.push(`${roles.join(' ou ')}${note ? ` (${note})` : ''}`);
+  if (rule && roles.length > 0 && roles.length === rule.roles.length) groups.push(`${roles.join(` ${t('or')} `)}${note ? ` (${note})` : ''}`);
   for (const attribute of required) if (!groups.includes(attribute)) groups.push(attribute);
-  const firewallText = `pare-feu ${firewall.name}${conditional ? ' (sous condition)' : ''}`;
+  const firewallText = conditional ? t('firewall {0} (conditional)', firewall.name) : t('firewall {0}', firewall.name);
   const locations = [firewall.location, ...(rule ? [rule.location] : []), ...guardLocations];
-  if (groups.length === 0) return { title: `🔓 public · ${firewallText}`, locations };
-  return { title: `🔒 ${groups.join(' et ')} · ${firewallText}`, locations };
+  if (groups.length === 0) return { title: `🔓 ${t('public')} · ${firewallText}`, locations };
+  return { title: `🔒 ${groups.join(and)} · ${firewallText}`, locations };
 }
 
 export function securityCodeLenses(ctx: AccessContext, doc: ParsedDocument): CodeLens[] {

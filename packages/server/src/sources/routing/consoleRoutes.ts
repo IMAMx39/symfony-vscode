@@ -1,6 +1,7 @@
 // Routes obtenues par `bin/console debug:router --format=json` : la source qui fait foi
 // (routes de bundles, imports PHP, conditions d'environnement…).
 
+import { t } from '../../i18n';
 import { type RunOptions, runConsole } from '../../console/executor';
 import type { RouteInfo, RouteValue } from '../../index/routeIndex';
 import type { SymfonySettings } from '../../project/settings';
@@ -29,10 +30,10 @@ export function parseDebugRouterJson(output: string): RouteInfo[] {
   try {
     data = JSON.parse(start >= 0 ? output.slice(start) : output);
   } catch {
-    throw new Error(`Sortie de debug:router illisible : ${output.trim().slice(0, 200)}`);
+    throw new Error(t('Unreadable debug:router output: {0}', output.trim().slice(0, 200)));
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw new Error('Sortie de debug:router inattendue (objet JSON attendu).');
+    throw new Error(t('Unexpected debug:router output (JSON object expected).'));
   }
   const routes: RouteInfo[] = [];
   for (const [name, raw] of Object.entries(data as Record<string, DebugRouterEntry>)) {

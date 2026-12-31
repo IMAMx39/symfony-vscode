@@ -9,6 +9,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Node } from 'web-tree-sitter';
 import { LineCounter, type Node as YamlNode, isMap, isScalar, isSeq, parseDocument } from 'yaml';
+import { t } from '../../i18n';
 import type { SourceLocation } from '../../index/routeIndex';
 import type { Parsers } from '../../parsing/parsers';
 import { fileScope, resolveClassName } from '../php/phpNames';
@@ -30,13 +31,13 @@ export interface RoleDeclaration {
 export type RoleInfo = RoleDeclaration;
 
 /** Attributs reconnus par AuthenticatedVoter et l'ExpressionLanguage, toujours disponibles. */
-export const SPECIAL_ATTRIBUTES: Readonly<Record<string, string>> = {
-  IS_AUTHENTICATED_FULLY: 'authentifié dans cette session (pas par « remember me »)',
-  IS_AUTHENTICATED_REMEMBERED: 'authentifié, éventuellement par « remember me »',
-  IS_AUTHENTICATED: 'authentifié',
-  IS_REMEMBERED: 'authentifié par « remember me »',
-  IS_IMPERSONATOR: 'utilisateur qui en incarne un autre (switch_user)',
-  PUBLIC_ACCESS: 'accès public, sans authentification',
+export const SPECIAL_ATTRIBUTES: Readonly<Record<string, () => string>> = {
+  IS_AUTHENTICATED_FULLY: () => t('authenticated in this session (not through "remember me")'),
+  IS_AUTHENTICATED_REMEMBERED: () => t('authenticated, possibly through "remember me"'),
+  IS_AUTHENTICATED: () => t('authenticated'),
+  IS_REMEMBERED: () => t('authenticated through "remember me"'),
+  IS_IMPERSONATOR: () => t('user impersonating another one (switch_user)'),
+  PUBLIC_ACCESS: () => t('public access, no authentication'),
 };
 
 const VOTER_CLASSES = new Set([

@@ -1,6 +1,7 @@
 // Diagnostics : template inexistant, namespace Twig inconnu.
 
 import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
+import { t } from '../i18n';
 import { templateNamespace } from '../index/templateIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { type TemplateContext, findTemplateReferences } from './templateReferences';
@@ -21,7 +22,7 @@ export function templateDiagnostics(ctx: TemplateContext, doc: ParsedDocument): 
       diagnostics.push({
         severity: DiagnosticSeverity.Warning,
         range: ref.range,
-        message: `Namespace Twig inconnu : « @${namespace} »`,
+        message: t('Unknown Twig namespace: "@{0}"', namespace),
         source: 'symfony',
         code: 'template-unknown-namespace',
       });
@@ -30,7 +31,7 @@ export function templateDiagnostics(ctx: TemplateContext, doc: ParsedDocument): 
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: ref.range,
-      message: `Template introuvable : « ${ref.name} »`,
+      message: t('Template not found: "{0}"', ref.name),
       source: 'symfony',
       code: 'template-not-found',
       data: { template: ref.name },

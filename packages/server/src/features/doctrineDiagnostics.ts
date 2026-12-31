@@ -3,6 +3,7 @@
 // refusé par Doctrine sans jointure) ou s'arrête sur un objet embarqué (`p.price`) n'est pas signalé.
 
 import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { type DoctrineContext, findDoctrineFieldUses } from './doctrineReferences';
 
@@ -21,7 +22,7 @@ export async function doctrineDiagnostics(ctx: DoctrineContext, doc: ParsedDocum
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: use.range,
-      message: `Champ inconnu pour l’entité ${shortName(entity.fqcn)} : « ${use.path} »`,
+      message: t('Unknown field for entity {0}: "{1}"', shortName(entity.fqcn), use.path),
       source: 'symfony',
       code: 'doctrine-field-not-found',
     });

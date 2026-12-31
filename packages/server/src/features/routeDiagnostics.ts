@@ -1,6 +1,7 @@
 // Diagnostic : nom de route inconnu.
 
 import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { type RouteContext, findRouteReferences, isCertainRouteReference } from './routeReferences';
 
@@ -17,7 +18,7 @@ export function routeDiagnostics(ctx: RouteContext, doc: ParsedDocument): Diagno
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: ref.range,
-      message: `Route inconnue : « ${ref.name} »`,
+      message: t('Unknown route: "{0}"', ref.name),
       source: 'symfony',
       code: 'route-not-found',
     });

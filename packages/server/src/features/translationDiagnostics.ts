@@ -1,6 +1,7 @@
 // Diagnostic (avertissement) : clé de traduction absente de la locale par défaut.
 
 import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { type TranslationContext, findTranslationReferences } from './translationReferences';
 
@@ -17,7 +18,7 @@ export function translationDiagnostics(ctx: TranslationContext, doc: ParsedDocum
     diagnostics.push({
       severity: DiagnosticSeverity.Warning,
       range: ref.range,
-      message: `Traduction absente pour la locale par défaut « ${locale} » : « ${ref.name} » (domaine ${ref.domain})`,
+      message: t('Missing translation for the default locale "{0}": "{1}" (domain {2})', locale, ref.name, ref.domain),
       source: 'symfony',
       code: 'translation-missing',
       data: { key: ref.name, domain: ref.domain },

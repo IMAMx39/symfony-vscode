@@ -11,6 +11,7 @@ import {
   type Position,
   type Range,
 } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { type TwigCursorContext, offsetAt, positionAt, twigCursorContext } from '../parsing/twigScan';
 import type { ClassMember } from '../sources/php/classMembers';
@@ -31,7 +32,7 @@ function signature(member: ClassMember): string {
 }
 
 function memberMarkdown(member: ClassMember, receiver: string): string {
-  const lines = ['```php', signature(member), '```', '', `\`${receiver}\`${member.declaredBy !== receiver ? ` (déclaré dans \`${member.declaredBy}\`)` : ''}`];
+  const lines = ['```php', signature(member), '```', '', `\`${receiver}\`${member.declaredBy !== receiver ? ` (${t('declared in {0}', `\`${member.declaredBy}\``)})` : ''}`];
   if (member.summary) lines.push('', member.summary);
   return lines.join('\n');
 }
@@ -112,7 +113,7 @@ export async function twigHover(ctx: TwigContext, doc: ParsedDocument, position:
   const found = await memberAt(ctx, doc, position);
   if (found?.loop) {
     const [name, type, description] = found.loop;
-    return { contents: { kind: MarkupKind.Markdown, value: `\`loop.${name}\` : \`${type}\`\n\n${description}` }, range: found.at.range };
+    return { contents: { kind: MarkupKind.Markdown, value: `\`loop.${name}\` : \`${type}\`\n\n${description()}` }, range: found.at.range };
   }
   if (found?.matches) {
     const value = found.matches.map((m) => memberMarkdown(m.member, m.receiver)).join('\n\n---\n\n');

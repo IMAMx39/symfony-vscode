@@ -128,10 +128,11 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
   return session;
 }
 
-async function initialize(s: Session, folder: string, initializationOptions?: unknown): Promise<void> {
+async function initialize(s: Session, folder: string, initializationOptions?: unknown, locale = 'fr'): Promise<void> {
   const uri = pathToUri(folder);
   const params: InitializeParams = {
     processId: process.pid,
+    locale,
     rootUri: uri,
     workspaceFolders: [{ uri, name: path.basename(folder) }],
     capabilities: {
@@ -186,6 +187,17 @@ describe('serveur LSP (bundle)', () => {
 
   it('le bundle existe (lancer `npm run build`)', () => {
     expect(existsSync(serverJs)).toBe(true);
+  });
+
+  it('répond en anglais par défaut (locale du client)', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot, undefined, 'en');
+    await session.waitForLog(/Templates indexed: \d+ templates/);
+    const status = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.status' });
+    expect(status).toContain('Server memory:');
+    const uri = await open(session, path.join(fixtureRoot, 'templates/en.html.twig'), 'twig', "{{ include('nope.html.twig') }}");
+    const diagnostics = await session.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diagnostics[0]!.message).toBe('Template not found: "nope.html.twig"');
   });
 
   it('logue « Symfony project detected » et initialise tree-sitter sur la fixture', async () => {

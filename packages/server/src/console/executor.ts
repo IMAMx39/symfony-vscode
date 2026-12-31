@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { t } from '../i18n';
 import type { SymfonySettings } from '../project/settings';
 
 export interface ConsoleCommand {
@@ -56,7 +57,7 @@ const DEFAULT_MAX_OUTPUT = 64 * 1024 * 1024;
 export function buildConsoleCommand(settings: SymfonySettings, projectRoot: string, args: readonly string[]): ConsoleCommand {
   if (settings.executor === 'docker') {
     if (!settings.dockerService) {
-      throw new ConsoleError('config', 'Réglage symfony.dockerService manquant pour l’exécuteur docker.', undefined);
+      throw new ConsoleError('config', t('The symfony.dockerService setting is required by the docker executor.'), undefined);
     }
     const workdir = settings.dockerWorkdir ? ['-w', settings.dockerWorkdir] : [];
     return {
@@ -86,7 +87,7 @@ export function runConsole(
 
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
-      reject(new ConsoleError('aborted', `Annulé : ${describe(cmd)}`, cmd));
+      reject(new ConsoleError('aborted', t('Cancelled: {0}', describe(cmd)), cmd));
       return;
     }
 
@@ -116,15 +117,15 @@ export function runConsole(
       });
     };
 
-    const timer = setTimeout(() => fail('timeout', `Délai dépassé (${timeoutMs} ms) : ${describe(cmd)}`), timeoutMs);
-    const onAbort = (): void => fail('aborted', `Annulé : ${describe(cmd)}`);
+    const timer = setTimeout(() => fail('timeout', t('Timed out ({0} ms): {1}', timeoutMs, describe(cmd))), timeoutMs);
+    const onAbort = (): void => fail('aborted', t('Cancelled: {0}', describe(cmd)));
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
     const collect = (target: Buffer[]) => (chunk: Buffer) => {
       if (settled) return;
       outputBytes += chunk.length;
       if (outputBytes > maxOutput) {
-        fail('output-limit', `Sortie supérieure à ${maxOutput} octets : ${describe(cmd)}`);
+        fail('output-limit', t('Output larger than {0} bytes: {1}', maxOutput, describe(cmd)));
         return;
       }
       target.push(chunk);
@@ -134,8 +135,8 @@ export function runConsole(
 
     child.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT') {
-        const setting = settings.executor === 'docker' ? 'docker (installé et dans le PATH ?)' : 'symfony.phpPath';
-        fail('not-found', `Exécutable introuvable : ${cmd.command} — vérifier ${setting}.`);
+        const setting = settings.executor === 'docker' ? t('docker (installed and in the PATH?)') : 'symfony.phpPath';
+        fail('not-found', t('Executable not found: {0} — check {1}.', cmd.command, setting));
       } else {
         fail('spawn', `Lancement impossible : ${describe(cmd)} (${err.message})`);
       }
@@ -149,7 +150,7 @@ export function runConsole(
           resolve({ stdout: out, stderr: err, exitCode: 0, durationMs: Date.now() - started });
         } else {
           const detail = err.trim().split(/\r?\n/).slice(-5).join('\n');
-          reject(new ConsoleError('exit', `Échec (code ${code ?? 'signal'}) : ${describe(cmd)}${detail ? `\n${detail}` : ''}`, cmd, err, code));
+          reject(new ConsoleError('exit', `${t('Failed (code {0}): {1}', code ?? 'signal', describe(cmd))}${detail ? `\n${detail}` : ''}`, cmd, err, code));
         }
       });
     });

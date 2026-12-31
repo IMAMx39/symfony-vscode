@@ -12,6 +12,7 @@
 
 import { type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import { phpArguments } from '../sources/php/phpArguments';
@@ -171,22 +172,22 @@ function viaMarkdown(found: InjectedService): string {
   switch (found.via) {
     case 'argument':
       return found.serviceId === found.class
-        ? 'D’après les arguments du conteneur compilé.'
-        : `D’après les arguments du conteneur compilé (service \`${found.serviceId}\`).`;
+        ? t('From the arguments of the compiled container.')
+        : t('From the arguments of the compiled container (service {0}).', `\`${found.serviceId}\``);
     case 'autowire':
-      return `Par \`#[Autowire(service: '${found.serviceId}')]\`.`;
+      return t('Through {0}.', `\`#[Autowire(service: '${found.serviceId}')]\``);
     case 'target':
-      return `Par \`#[Target('${found.target ?? ''}')]\` → alias \`${found.serviceId}\`.`;
+      return t('Through {0} → alias {1}.', `\`#[Target('${found.target ?? ''}')]\``, `\`${found.serviceId}\``);
     case 'named-alias':
-      return `Par l’alias nommé \`${found.serviceId}\`.`;
+      return t('Through the named alias {0}.', `\`${found.serviceId}\``);
     case 'alias':
-      return `Par l’alias \`${found.serviceId}\`.`;
+      return t('Through the alias {0}.', `\`${found.serviceId}\``);
   }
 }
 
 export function injectedServiceHover(ctx: ServiceContext, doc: ParsedDocument, position: Position): Hover | null {
   const found = injectedServiceAt(ctx, doc, position);
   if (!found) return null;
-  const value = [`**Service injecté** : \`${found.class}\``, '', viaMarkdown(found)].join('\n');
+  const value = [t('**Injected service**: {0}', `\`${found.class}\``), '', viaMarkdown(found)].join('\n');
   return { contents: { kind: MarkupKind.Markdown, value }, range: found.range };
 }

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parseDebugRouterJson } from '../../src/sources/routing/consoleRoutes';
 import { ConsoleError, buildConsoleCommand, runConsole } from '../../src/console/executor';
 import { DEFAULT_SETTINGS, type SymfonySettings } from '../../src/project/settings';
 import { fixtureRoot } from '../helpers';
@@ -108,8 +109,8 @@ describe('runConsole (exécution réelle)', () => {
     const res = await runConsole(DEFAULT_SETTINGS, fixtureRoot, ['debug:router', '--format=json'], {
       timeoutMs: 30_000,
     });
-    const routes = JSON.parse(res.stdout) as Record<string, { path: string }>;
-    expect(routes['app_home']?.path).toBe('/');
+    // Comme l'extension : tolère les avertissements PHP écrits avant le JSON.
+    expect(parseDebugRouterJson(res.stdout).find((r) => r.name === 'app_home')?.path).toBe('/');
   }, 35_000); // premier lancement : le cache de la fixture peut être recompilé
 
   it('exécutable introuvable → ConsoleError "not-found" qui nomme le réglage', async () => {

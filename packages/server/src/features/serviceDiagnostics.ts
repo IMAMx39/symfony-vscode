@@ -4,6 +4,7 @@
 import path from 'node:path';
 import { type Diagnostic, DiagnosticSeverity, type Position } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { type ServiceContext, findSymbolReferences } from './serviceReferences';
 
@@ -40,7 +41,7 @@ export function serviceDiagnostics(ctx: ServiceContext, doc: ParsedDocument): Di
       diagnostics.push({
         severity: DiagnosticSeverity.Warning,
         range: ref.range,
-        message: `Service inconnu : « ${ref.name} »`,
+        message: t('Unknown service: "{0}"', ref.name),
         source: 'symfony',
         code: 'service-not-found',
       });
@@ -50,7 +51,7 @@ export function serviceDiagnostics(ctx: ServiceContext, doc: ParsedDocument): Di
       diagnostics.push({
         severity: DiagnosticSeverity.Warning,
         range: ref.range,
-        message: `Paramètre inconnu : « ${ref.name} »`,
+        message: t('Unknown parameter: "{0}"', ref.name),
         source: 'symfony',
         code: 'parameter-not-found',
       });

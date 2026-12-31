@@ -6,6 +6,7 @@
 
 import { type Diagnostic, DiagnosticSeverity } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import type { TwigCallableIndex } from '../index/twigCallableIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import type { TwigCallableKind } from '../sources/twig/twigExtensions';
@@ -19,9 +20,9 @@ export interface TwigDiagnosticContext {
 const CALLABLE_NODES: Record<string, TwigCallableKind> = { filter_identifier: 'filter', function_identifier: 'function', test: 'test' };
 
 const MESSAGES: Record<TwigCallableKind, (name: string) => string> = {
-  filter: (n) => `Filtre Twig inconnu : « ${n} »`,
-  function: (n) => `Fonction Twig inconnue : « ${n} »`,
-  test: (n) => `Test Twig inconnu : « ${n} »`,
+  filter: (n) => t('Unknown Twig filter: "{0}"', n),
+  function: (n) => t('Unknown Twig function: "{0}"', n),
+  test: (n) => t('Unknown Twig test: "{0}"', n),
 };
 
 /** Motifs des noms dynamiques (`*_path`) de chaque type, comme Twig (`*` = un ou plusieurs caractères). */

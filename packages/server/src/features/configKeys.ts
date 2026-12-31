@@ -26,6 +26,7 @@ import {
   type Range,
 } from 'vscode-languageserver';
 import { LineCounter, type YAMLMap, isMap, isScalar, isSeq, parseDocument } from 'yaml';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import { type ConfigNode, type ConfigReference, childNode, isVariable, normalizeKey } from '../sources/config/configTree';
@@ -164,16 +165,16 @@ function typeText(node: ConfigNode): string {
 
 function nodeDetail(node: ConfigNode): string {
   const parts: string[] = [];
-  const types = node.children || node.prototype ? [typeText(node), 'tableau'].filter(Boolean).join('|') : typeText(node);
+  const types = node.children || node.prototype ? [typeText(node), t('array')].filter(Boolean).join('|') : typeText(node);
   if (types) parts.push(types);
-  if (node.default !== undefined) parts.push(`défaut ${node.default}`);
+  if (node.default !== undefined) parts.push(t('default {0}', node.default));
   return parts.join(' · ');
 }
 
 function sourceText(config: ConfigReference): string {
   if (config.source === 'reference') return 'config/reference.php';
   if (config.source === 'console') return 'bin/console config:dump-reference';
-  return 'table embarquée (Symfony 7.4)';
+  return t('built-in table (Symfony 7.4)');
 }
 
 function nodeMarkdown(config: ConfigReference, label: string, node: ConfigNode): string {
@@ -181,14 +182,14 @@ function nodeMarkdown(config: ConfigReference, label: string, node: ConfigNode):
   const head: string[] = [];
   const types = nodeDetail(node).split(' · ')[0];
   if (types) head.push(`\`${types}\``);
-  if (node.default !== undefined) head.push(`défaut \`${node.default}\``);
-  if (node.required) head.push('obligatoire');
+  if (node.default !== undefined) head.push(t('default {0}', `\`${node.default}\``));
+  if (node.required) head.push(t('required'));
   if (head.length > 0) lines.push('', head.join(' · '));
-  if (node.values?.length) lines.push('', `Valeurs : ${node.values.map((v) => `\`${v}\``).join(', ')}`);
-  if (node.deprecated) lines.push('', `⚠ Dépréciée : ${node.deprecated}`);
+  if (node.values?.length) lines.push('', t('Values: {0}', node.values.map((v) => `\`${v}\``).join(', ')));
+  if (node.deprecated) lines.push('', t('⚠ Deprecated: {0}', node.deprecated));
   if (node.doc) lines.push('', node.doc);
-  if (node.example) lines.push('', `Exemple : \`${node.example}\``);
-  lines.push('', `_Source : ${sourceText(config)}_`);
+  if (node.example) lines.push('', t('Example: {0}', `\`${node.example}\``));
+  lines.push('', `_${t('Source: {0}', sourceText(config))}_`);
   return lines.join('\n');
 }
 
@@ -402,7 +403,9 @@ export function configDiagnostics(ctx: ConfigKeyContext, doc: ParsedDocument): D
         severity: DiagnosticSeverity.Warning,
         source: 'symfony',
         code: 'config-unknown-option',
-        message: `Option inconnue « ${key} » sous « ${label} »${suggested ? ` : vouliez-vous dire « ${suggested} » ?` : ''}`,
+        message: suggested
+          ? t('Unknown option "{0}" under "{1}": did you mean "{2}"?', key, label, suggested)
+          : t('Unknown option "{0}" under "{1}"', key, label),
       });
     }
   };

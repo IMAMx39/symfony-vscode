@@ -6,6 +6,7 @@
 
 import path from 'node:path';
 import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import { type RoleInfo, SPECIAL_ATTRIBUTES } from '../sources/security/roles';
@@ -79,11 +80,11 @@ function roleDetail(role: RoleInfo): string {
     case 'hierarchy':
       return role.inherits?.length ? `→ ${role.inherits.join(', ')}` : 'role_hierarchy';
     case 'voter':
-      return role.voter ? `voter ${shortClass(role.voter)}` : 'voter';
+      return role.voter ? t('voter {0}', shortClass(role.voter)) : 'voter';
     case 'special':
-      return SPECIAL_ATTRIBUTES[role.name] ?? '';
+      return SPECIAL_ATTRIBUTES[role.name]?.() ?? '';
     case 'code':
-      return 'utilisé dans le code';
+      return t('used in the code');
     default:
       return 'security.yaml';
   }
@@ -121,11 +122,11 @@ export async function roleHover(ctx: SymfonyContext, doc: ParsedDocument, positi
   if (!role && !hierarchy.has(ref.name)) return null;
   const list = (roles: string[]) => roles.map((r) => `\`${r}\``).join(', ');
   const lines = [`**${ref.name}**`];
-  if (role?.kind === 'special') lines.push('', SPECIAL_ATTRIBUTES[ref.name] ?? '');
-  else if (role?.kind === 'voter' && role.voter) lines.push('', `Voter : \`${role.voter}\``);
+  if (role?.kind === 'special') lines.push('', SPECIAL_ATTRIBUTES[ref.name]?.() ?? '');
+  else if (role?.kind === 'voter' && role.voter) lines.push('', t('Voter: {0}', `\`${role.voter}\``));
   const includes = reachableRoles(hierarchy, ref.name);
   const grantedBy = rolesGranting(hierarchy, ref.name);
-  if (includes.length > 0) lines.push('', `Inclut : ${list(includes)}`);
-  if (grantedBy.length > 0) lines.push('', `Accordé aussi à : ${list(grantedBy)}`);
+  if (includes.length > 0) lines.push('', t('Includes: {0}', list(includes)));
+  if (grantedBy.length > 0) lines.push('', t('Also granted to: {0}', list(grantedBy)));
   return { contents: { kind: MarkupKind.Markdown, value: lines.join('\n') }, range: ref.range };
 }

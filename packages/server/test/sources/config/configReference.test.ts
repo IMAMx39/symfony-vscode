@@ -57,6 +57,12 @@ describe('formes de config/reference.php (Symfony 7.4)', () => {
 });
 
 describe('config:dump-reference (console)', () => {
+  it('ignore les avertissements PHP écrits avant le YAML', () => {
+    const yaml = readFileSync(path.join(dumpDir, 'twig.yaml'), 'utf8');
+    const warning = '\nWarning: Module "openssl" is already loaded in Unknown on line 0\n';
+    expect(parseDumpReference(warning + yaml)).toEqual(parseDumpReference(yaml));
+  });
+
   it('liste des extensions (écrite sur stderr par la commande)', () => {
     const table = [
       'Available registered bundles with their extension alias if available',

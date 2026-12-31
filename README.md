@@ -30,7 +30,7 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - CodeLens above controller actions: methods, path and number of usages.
 - **Who can access this page?** A second CodeLens shows the firewall, the first matching `access_control` rule,
   `#[IsGranted]` on the class and the method, and `denyAccessUnlessGranted()` calls:
-  `🔒 ROLE_EDITOR ou IS_AUTHENTICATED_FULLY · pare-feu main`, `🔓 public`, or `🔓 sécurité désactivée`.
+  `🔒 ROLE_EDITOR or IS_AUTHENTICATED_FULLY · firewall main`, `🔓 public`, or `🔓 security disabled`.
   Click it to see the rules involved. Hovering a role shows the roles it includes and the roles that grant it.
 - **`Symfony: Go to route from URL`**: paste a URL (`https://localhost:8000/blog/42/edit?x=1`, `/contact`,
   `POST /contact`) and jump to the controller action. Routes are matched like Symfony does (requirements,
@@ -52,7 +52,7 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Symfony UX Twig components: `<twig:Alert>`, `component('…')`, `{% component %}` and their props, with a hover
   showing the class, template and props.
 - CodeLens at the top of a template: number of usages and the controller actions that render it
-  (`rendu par HomeController::about · GET /about`).
+  (`rendered by HomeController::about · GET /about`).
 
 ![Twig filters with signatures](docs/images/twig-filters.png)
 ![Quick fix: create the missing template](docs/images/quick-fix.png)
@@ -222,7 +222,7 @@ and tells you which setting to change.
   unknown names are not reported.
 - Rename does not move template files, and does not rename keys built from variables or nested YAML keys
   whose parent would change (only the last segment can be renamed).
-- Messages and diagnostics are currently in French.
+- Messages are available in English and French only; command titles are always in English.
 
 ## Development
 

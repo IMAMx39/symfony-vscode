@@ -1,6 +1,7 @@
 // Complétion des clés de traduction (selon le domaine) et des noms de domaines.
 
 import { type CompletionItem, CompletionItemKind, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { TranslationIndex } from '../index/translationIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { unterminatedStringRange } from '../parsing/stringReferences';
@@ -56,7 +57,7 @@ function domainItems(index: TranslationIndex, range: Range): CompletionItem[] {
   return index.domains().map((domain, i) => ({
     label: domain,
     kind: CompletionItemKind.Module,
-    detail: `${index.keys(domain).length} clés`,
+    detail: t('{0} keys', index.keys(domain).length),
     sortText: String(i).padStart(6, '0'),
     textEdit: { range, newText: domain },
   }));

@@ -7,6 +7,7 @@
 // de repository Doctrine (`find*`, `findOneBy*` → entité ; `findAll`, `findBy*` → liste
 // d'entités ; `matching` → collection) ; à défaut, association Doctrine de même nom.
 
+import { t } from '../i18n';
 import type { EntityIndex } from '../index/entityIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { parseDocument } from '../parsing/documents';
@@ -29,15 +30,15 @@ const ENTITY_REPOSITORY = 'Doctrine\\ORM\\EntityRepository';
 export const APP_VARIABLE = 'Symfony\\Bridge\\Twig\\AppVariable';
 /** Pseudo-classe de la variable `loop` d'une boucle `{% for %}`. */
 export const LOOP_CLASS = '$loop';
-export const LOOP_MEMBERS: ReadonlyArray<readonly [string, string, string]> = [
-  ['index', 'int', 'Itération courante (à partir de 1)'],
-  ['index0', 'int', 'Itération courante (à partir de 0)'],
-  ['revindex', 'int', 'Itérations restantes (jusqu’à 1)'],
-  ['revindex0', 'int', 'Itérations restantes (jusqu’à 0)'],
-  ['first', 'bool', 'Première itération'],
-  ['last', 'bool', 'Dernière itération'],
-  ['length', 'int', 'Nombre d’éléments'],
-  ['parent', 'array', 'Contexte parent'],
+export const LOOP_MEMBERS: ReadonlyArray<readonly [string, string, () => string]> = [
+  ['index', 'int', () => t('Current iteration (starting at 1)')],
+  ['index0', 'int', () => t('Current iteration (starting at 0)')],
+  ['revindex', 'int', () => t('Remaining iterations (down to 1)')],
+  ['revindex0', 'int', () => t('Remaining iterations (down to 0)')],
+  ['first', 'bool', () => t('First iteration')],
+  ['last', 'bool', () => t('Last iteration')],
+  ['length', 'int', () => t('Number of items')],
+  ['parent', 'array', () => t('Parent context')],
 ];
 
 const MAX_DEPTH = 12;
@@ -245,7 +246,7 @@ export async function twigMembers(tc: TypeContext, type: PhpType): Promise<TwigM
     if (!byLabel.has(label.toLowerCase())) byLabel.set(label.toLowerCase(), { label, ...m });
   };
   if (type.classes.includes(LOOP_CLASS)) {
-    for (const [label, t, doc] of LOOP_MEMBERS) add(label, { receiver: LOOP_CLASS, loop: { type: t, doc } });
+    for (const [label, type, doc] of LOOP_MEMBERS) add(label, { receiver: LOOP_CLASS, loop: { type, doc: doc() } });
   }
   for (const receiver of receiverClasses(tc, type)) {
     const members = ((await tc.members.members(receiver)) ?? []).filter((m) => m.visibility === 'public' && !m.isStatic && !m.name.startsWith('__'));
