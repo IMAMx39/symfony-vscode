@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - **Stimulus**: completion, go to definition and hover for `data-action`, targets, values, classes and outlets in
@@ -18,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and a final check of the configuration.
 - Symfony 8 support, checked against a Symfony 8.1 project.
 
+### Changed
+
+- Smaller download: the JavaScript of the extension is about half its previous size (minified).
+- New icon: a simpler compass in the same style as Gitlo, Bip and Creno, easier to read at small sizes.
+
 ### Fixed
 
 - PHP startup warnings printed before the console output no longer break the reading of bundle options nor the
@@ -26,11 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Security
 
 - Updated `minimatch`, bundled with the extension, to fix published advisories.
-
-### Changed
-
-- The extension is about half its previous size (minified code).
-- New icon: a simpler compass in the same style as Gitlo, Bip and Creno, easier to read at small sizes.
 
 ## [0.2.0] - 2026-12-07
 

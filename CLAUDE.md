@@ -199,7 +199,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Messages en anglais, traduits en français (client, manifeste et serveur).
 - [x] Page de bienvenue (walkthrough) : console, Docker, Workspace Trust.
 - [x] README : GIF et captures des points forts.
-- [ ] CHANGELOG ; version 0.3.0.
+- [x] CHANGELOG ; version 0.3.0.
 - [ ] **Acceptation** : vérification manuelle dans l'Extension Host, publication.
 
 ## Décisions techniques
