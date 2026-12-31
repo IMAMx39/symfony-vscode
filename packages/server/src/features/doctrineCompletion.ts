@@ -1,6 +1,7 @@
 // Complétion des champs d'entités Doctrine (critères findBy / DQL du QueryBuilder).
 
 import { type CompletionItem, CompletionItemKind, MarkupKind, type Position } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { EntityField } from '../index/entityIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { type DoctrineContext, doctrineEntityAt, doctrineFieldAt } from './doctrineReferences';
@@ -37,7 +38,7 @@ export async function doctrineCompletion(ctx: DoctrineContext, doc: ParsedDocume
       label,
       kind: f.kind === 'association' ? CompletionItemKind.Reference : CompletionItemKind.Field,
       detail: fieldDetail(f),
-      documentation: { kind: MarkupKind.Markdown, value: `\`${shortName(entity.fqcn)}::$${f.name.split('.')[0]}\`${f.kind === 'id' ? ' (identifiant)' : ''}` },
+      documentation: { kind: MarkupKind.Markdown, value: `\`${shortName(entity.fqcn)}::$${f.name.split('.')[0]}\`${f.kind === 'id' ? ` (${t('identifier')})` : ''}` },
       sortText: String(i).padStart(6, '0'),
       textEdit: { range: ref.range, newText: label },
     };

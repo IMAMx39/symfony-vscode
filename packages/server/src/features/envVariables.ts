@@ -4,6 +4,7 @@
 // Analyse textuelle de la ligne : la syntaxe vit dans des chaînes, souvent incomplètes à la frappe.
 
 import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import type { EnvVariable } from '../sources/env/envFiles';
@@ -81,15 +82,15 @@ function shortValue(value: string): string {
 function detail(v: EnvVariable): string {
   const last = v.declarations.at(-1);
   if (last) return shortValue(last.value);
-  return v.parameterDefault ? `défaut : paramètre env(${v.name})` : '';
+  return v.parameterDefault ? t('default: parameter env({0})', v.name) : '';
 }
 
 function documentation(ctx: SymfonyContext, v: EnvVariable): string {
   const lines = v.declarations.map((d) => {
     const file = d.location.path.slice(ctx.projectRoot.length + 1).split('\\').join('/');
-    return `- \`${file}\` : \`${shortValue(d.value) || '(vide)'}\``;
+    return `- \`${file}\` : \`${shortValue(d.value) || t('(empty)')}\``;
   });
-  if (v.parameterDefault) lines.push(`- paramètre \`env(${v.name})\` (valeur par défaut)`);
+  if (v.parameterDefault) lines.push(`- ${t('parameter {0} (default value)', `\`env(${v.name})\``)}`);
   return lines.join('\n');
 }
 
@@ -113,7 +114,7 @@ export async function envCompletion(ctx: SymfonyContext, doc: ParsedDocument, po
       items.push({
         label: `${p}:`,
         kind: CompletionItemKind.Function,
-        detail: 'processeur',
+        detail: t('processor'),
         sortText: `1${String(i).padStart(5, '0')}`,
         textEdit: { range: ref.range, newText: `${p}:` },
       });

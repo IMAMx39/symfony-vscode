@@ -10,6 +10,7 @@
 
 import path from 'node:path';
 import type { Position, Range, TextEdit, WorkspaceEdit } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { SourceLocation } from '../index/routeIndex';
 import type { Usage } from '../index/usageIndex';
 import { rangeContains } from '../parsing/stringReferences';
@@ -120,14 +121,14 @@ function escapeRegExp(s: string): string {
 
 async function routePlaces(ctx: RenameContext, name: string): Promise<NamePlace[] | RenameFailure> {
   const declaration = ctx.routes.get(name)?.declaration;
-  if (!declaration || !insideProject(ctx, declaration.path)) return { error: `Déclaration de « ${name} » introuvable dans le projet.` };
+  if (!declaration || !insideProject(ctx, declaration.path)) return { error: t('Declaration of "{0}" not found in the project.', name) };
   const text = await ctx.readText(declaration.path);
   const offset = offsetAt(text, declaration);
   let written: { start: number; end: number; quoted?: boolean } | undefined;
   if (declaration.path.endsWith('.php')) {
     const region = text.slice(offset, attributeEnd(text, offset));
     const m = /\bname\s*:\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/.exec(region);
-    if (!m) return { error: 'Nom de route généré automatiquement : ajoutez « name: » à l’attribut #[Route].' };
+    if (!m) return { error: t('Automatically generated route name: add "name:" to the #[Route] attribute.') };
     const start = offset + m.index + m[0].length - 1 - m[2]!.length;
     written = { start, end: start + m[2]!.length, quoted: true };
   } else if (/\.ya?ml$/.test(declaration.path)) {
@@ -140,9 +141,9 @@ async function routePlaces(ctx: RenameContext, name: string): Promise<NamePlace[
       written = { start, end: start + m[2]!.length, quoted: true };
     }
   }
-  if (!written) return { error: `Déclaration de « ${name} » introuvable dans le projet.` };
+  if (!written) return { error: t('Declaration of "{0}" not found in the project.', name) };
   const value = text.slice(written.start, written.end);
-  if (!name.endsWith(value)) return { error: `Nom de route composé (préfixe ou locale) : renommez « ${value} » dans sa déclaration.` };
+  if (!name.endsWith(value)) return { error: t('Composed route name (prefix or locale): rename "{0}" in its declaration.', value) };
   const prefix = name.slice(0, name.length - value.length);
   const quoted = written.quoted ?? false;
   return [
@@ -151,7 +152,7 @@ async function routePlaces(ctx: RenameContext, name: string): Promise<NamePlace[
       range: placeRange(text, written.start, written.end),
       replace: (newName) => {
         if (!newName.startsWith(prefix) || newName.length === prefix.length) {
-          return { error: `Le nom doit garder le préfixe « ${prefix} » de la classe ou de l’import.` };
+          return { error: t('The name must keep the "{0}" prefix of the class or import.', prefix) };
         }
         const rest = newName.slice(prefix.length);
         return quoted || !/\.ya?ml$/.test(declaration.path) ? rest : plainYamlKey(rest);
@@ -163,11 +164,11 @@ async function routePlaces(ctx: RenameContext, name: string): Promise<NamePlace[
 /** Clé YAML (service, paramètre) déclarée à l'emplacement. */
 async function yamlKeyPlace(ctx: RenameContext, declaration: SourceLocation | undefined, name: string): Promise<NamePlace[] | RenameFailure> {
   if (!declaration || !insideProject(ctx, declaration.path) || !/\.ya?ml$/.test(declaration.path)) {
-    return { error: `Déclaration de « ${name} » introuvable dans le projet.` };
+    return { error: t('Declaration of "{0}" not found in the project.', name) };
   }
   const text = await ctx.readText(declaration.path);
   const key = yamlKeyAt(text, offsetAt(text, declaration));
-  if (!key || text.slice(key.start, key.end) !== name) return { error: `Déclaration de « ${name} » introuvable dans le projet.` };
+  if (!key || text.slice(key.start, key.end) !== name) return { error: t('Declaration of "{0}" not found in the project.', name) };
   return [{ path: declaration.path, range: placeRange(text, key.start, key.end), replace: (n) => (key.quoted ? n : plainYamlKey(n)) }];
 }
 
@@ -175,7 +176,7 @@ async function translationPlaces(ctx: RenameContext, key: string, domain: string
   const places: NamePlace[] = [];
   for (const entry of ctx.translations.translations(domain, key).values()) {
     const file = entry.location.path;
-    if (!insideProject(ctx, file)) return { error: `La clé « ${key} » est déclarée hors du projet (${path.basename(file)}).` };
+    if (!insideProject(ctx, file)) return { error: t('The key "{0}" is declared outside the project ({1}).', key, path.basename(file)) };
     const text = await ctx.readText(file);
     const offset = offsetAt(text, entry.location);
     if (/\.(xlf|xliff)$/i.test(file)) {
@@ -192,16 +193,16 @@ async function translationPlaces(ctx: RenameContext, key: string, domain: string
     }
     if (!/\.(ya?ml|json)$/i.test(file)) return { error: `Catalogue non modifiable : ${rel(ctx, file)}.` };
     const token = yamlKeyAt(text, offset);
-    if (!token) return { error: `Clé « ${key} » introuvable dans ${rel(ctx, file)}.` };
+    if (!token) return { error: t('Key "{0}" not found in {1}.', key, rel(ctx, file)) };
     const written = text.slice(token.start, token.end);
     const parent = key.endsWith(written) ? key.slice(0, key.length - written.length) : undefined;
-    if (parent === undefined || (parent !== '' && !parent.endsWith('.'))) return { error: `Clé « ${key} » introuvable dans ${rel(ctx, file)}.` };
+    if (parent === undefined || (parent !== '' && !parent.endsWith('.'))) return { error: t('Key "{0}" not found in {1}.', key, rel(ctx, file)) };
     places.push({
       path: file,
       range: placeRange(text, token.start, token.end),
       replace: (newName) => {
         if (!newName.startsWith(parent) || newName.length === parent.length) {
-          return { error: `Clé imbriquée dans ${rel(ctx, file)} : seul ce qui suit « ${parent} » peut changer.` };
+          return { error: t('Nested key in {0}: only what follows "{1}" can change.', rel(ctx, file), parent) };
         }
         const rest = newName.slice(parent.length);
         return token.quoted ? rest.replace(/'/g, "''") : plainYamlKey(rest);
@@ -216,11 +217,11 @@ async function declarationPlaces(ctx: RenameContext, symbol: Renamable): Promise
     case 'route':
       return routePlaces(ctx, symbol.name);
     case 'translation':
-      if (symbol.domain === undefined) return { error: 'Domaine de traduction inconnu : renommez depuis le catalogue ou un usage dont le domaine est connu.' };
+      if (symbol.domain === undefined) return { error: t('Unknown translation domain: rename from the catalogue, or from a usage whose domain is known.') };
       return translationPlaces(ctx, symbol.key, symbol.domain);
     case 'service': {
       const id = symbol.ids[0]!;
-      if (id.includes('\\')) return { error: `L’ID « ${id} » est un nom de classe : renommez la classe.` };
+      if (id.includes('\\')) return { error: t('The ID "{0}" is a class name: rename the class.', id) };
       return yamlKeyPlace(ctx, ctx.services.getService(id)?.declaration, id);
     }
     case 'parameter':
@@ -288,19 +289,19 @@ export async function prepareSymfonyRename(
 
 function validate(ctx: RenameContext, symbol: Renamable, newName: string): RenameFailure | undefined {
   if (newName === '' || /[\s'"`\\%@]/.test(newName.replace(/\\/g, symbol.kind === 'translation' ? '' : '\\'))) {
-    if (!(symbol.kind === 'translation' && newName !== '' && !/[\n\r]/.test(newName))) return { error: `Nom invalide : « ${newName} ».` };
+    if (!(symbol.kind === 'translation' && newName !== '' && !/[\n\r]/.test(newName))) return { error: t('Invalid name: "{0}".', newName) };
   }
   switch (symbol.kind) {
     case 'route':
-      return ctx.routes.get(newName) ? { error: `La route « ${newName} » existe déjà.` } : undefined;
+      return ctx.routes.get(newName) ? { error: t('The route "{0}" already exists.', newName) } : undefined;
     case 'translation':
       return ctx.translations.translations(symbol.domain!, newName).size > 0
-        ? { error: `La clé « ${newName} » existe déjà dans le domaine « ${symbol.domain} ».` }
+        ? { error: t('The key "{0}" already exists in the "{1}" domain.', newName, symbol.domain ?? '') }
         : undefined;
     case 'service':
-      return ctx.services.getService(newName) ? { error: `Le service « ${newName} » existe déjà.` } : undefined;
+      return ctx.services.getService(newName) ? { error: t('The service "{0}" already exists.', newName) } : undefined;
     case 'parameter':
-      return ctx.services.getParameter(newName) ? { error: `Le paramètre « ${newName} » existe déjà.` } : undefined;
+      return ctx.services.getParameter(newName) ? { error: t('The parameter "{0}" already exists.', newName) } : undefined;
   }
 }
 

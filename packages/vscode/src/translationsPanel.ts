@@ -38,6 +38,10 @@ type WebviewMessage =
   | { type: 'usages'; key: string; locations: Location[] }
   | { type: 'set'; id: number; project: string; domain: string; locale: string; key: string; value: string };
 
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 export class TranslationsPanel {
   private static current: TranslationsPanel | undefined;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -48,7 +52,7 @@ export class TranslationsPanel {
       TranslationsPanel.current.panel.reveal();
       return;
     }
-    const panel = vscode.window.createWebviewPanel('symfony.translations', 'Traductions Symfony', vscode.ViewColumn.Active, {
+    const panel = vscode.window.createWebviewPanel('symfony.translations', vscode.l10n.t('Symfony translations'), vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
       localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
@@ -110,7 +114,7 @@ export class TranslationsPanel {
           const uri = p2c.asUri(l.uri);
           return { label: `${vscode.workspace.asRelativePath(uri)}:${l.range.start.line + 1}`, uri, range: p2c.asRange(l.range) };
         });
-        const picked = items.length === 1 ? items[0] : await vscode.window.showQuickPick(items, { placeHolder: `Usages de « ${message.key} »` });
+        const picked = items.length === 1 ? items[0] : await vscode.window.showQuickPick(items, { placeHolder: vscode.l10n.t('Usages of "{0}"', message.key) });
         if (picked) await vscode.window.showTextDocument(picked.uri, { viewColumn: vscode.ViewColumn.Beside, selection: picked.range });
         return;
       }
@@ -135,8 +139,8 @@ export class TranslationsPanel {
       await this.panel.webview.postMessage({ type: 'saved', id, file: vscode.workspace.asRelativePath(doc.uri), created: !!result.created });
       return;
     }
-    const error = result?.error ?? 'modification refusée';
-    void vscode.window.showErrorMessage(`Traduction non enregistrée : ${error}`);
+    const error = result?.error ?? vscode.l10n.t('change rejected');
+    void vscode.window.showErrorMessage(vscode.l10n.t('Translation not saved: {0}', error));
     await this.panel.webview.postMessage({ type: 'failed', id, error });
   }
 
@@ -146,24 +150,24 @@ export class TranslationsPanel {
     const media = (file: string) => webview.asWebviewUri(vscode.Uri.joinPath(context.extensionUri, 'media', file)).toString();
     const csp = [`default-src 'none'`, `style-src ${webview.cspSource}`, `script-src 'nonce-${nonce}'`, `img-src ${webview.cspSource}`].join('; ');
     return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${escapeHtml(vscode.env.language)}">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${media('translations.css')}">
-<title>Traductions Symfony</title>
+<title>${escapeHtml(vscode.l10n.t('Symfony translations'))}</title>
 </head>
-<body>
+<body data-l10n="${escapeHtml(JSON.stringify(vscode.l10n.bundle ?? {}))}">
 <header class="toolbar">
-  <select id="project" title="Projet" hidden></select>
-  <select id="domain" title="Domaine"></select>
-  <input id="search" type="search" placeholder="Rechercher une clé ou une valeur" spellcheck="false">
-  <label><input id="missing" type="checkbox"> Manquantes seulement</label>
+  <select id="project" title="${escapeHtml(vscode.l10n.t('Project'))}" hidden></select>
+  <select id="domain" title="${escapeHtml(vscode.l10n.t('Domain'))}"></select>
+  <input id="search" type="search" placeholder="${escapeHtml(vscode.l10n.t('Search for a key or a value'))}" spellcheck="false">
+  <label><input id="missing" type="checkbox"> ${escapeHtml(vscode.l10n.t('Missing only'))}</label>
   <span id="summary" class="summary"></span>
-  <button id="refresh" title="Rafraîchir">↻</button>
+  <button id="refresh" title="${escapeHtml(vscode.l10n.t('Refresh'))}">↻</button>
 </header>
-<main id="content"><p class="empty">Chargement des traductions…</p></main>
+<main id="content"><p class="empty">${escapeHtml(vscode.l10n.t('Loading translations…'))}</p></main>
 <script nonce="${nonce}" src="${media('translations.js')}"></script>
 </body>
 </html>`;

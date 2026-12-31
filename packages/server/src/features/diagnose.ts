@@ -4,6 +4,7 @@
 
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { t } from '../i18n';
 import { ConsoleError, type ConsoleErrorKind, buildConsoleCommand, runConsole } from '../console/executor';
 import type { ServiceIndex } from '../index/serviceIndex';
 import type { SymfonySettings } from '../project/settings';
@@ -52,14 +53,14 @@ export interface Finding {
 const LEVEL_ORDER: Record<FindingLevel, number> = { error: 0, warning: 1, info: 2 };
 const LEVEL_ICON: Record<FindingLevel, string> = { error: '❌', warning: '⚠️', info: 'ℹ️' };
 
-const CONSOLE_ERROR_TEXT: Record<ConsoleErrorKind, string> = {
-  config: 'réglages incomplets',
-  'not-found': 'exécutable introuvable',
-  spawn: 'lancement impossible',
-  exit: 'code de sortie non nul',
-  timeout: 'délai dépassé',
-  aborted: 'interrompu',
-  'output-limit': 'sortie trop volumineuse',
+const CONSOLE_ERROR_TEXT: Record<ConsoleErrorKind, () => string> = {
+  config: () => t('incomplete settings'),
+  'not-found': () => t('executable not found'),
+  spawn: () => t('could not start'),
+  exit: () => t('non-zero exit code'),
+  timeout: () => t('timed out'),
+  aborted: () => t('aborted'),
+  'output-limit': () => t('output too large'),
 };
 
 /** Marge sur les dates : un XML écrit pendant le même warmup que la config n'est pas « plus ancien ». */
@@ -85,20 +86,20 @@ function consoleHint(d: DiagnosisInput, kind: ConsoleErrorKind): string {
   const docker = d.settings.executor === 'docker';
   switch (kind) {
     case 'not-found':
-      return docker ? 'Vérifiez que docker est installé et dans le PATH.' : 'Vérifiez symfony.phpPath (chemin de PHP sur cette machine).';
+      return docker ? t('Check that docker is installed and in the PATH.') : t('Check symfony.phpPath (path to PHP on this machine).');
     case 'timeout':
-      return docker ? 'Le conteneur est-il démarré ? Lancez docker compose up, puis réessayez.' : 'La console met trop de temps à répondre : lancez la commande ci-dessous dans un terminal.';
+      return docker ? t('Is the container running? Run docker compose up, then try again.') : t('The console takes too long to answer: run the command below in a terminal.');
     case 'config':
-      return 'Complétez les réglages de l’exécuteur (symfony.dockerService…).';
+      return t('Complete the executor settings (symfony.dockerService…).');
     default:
-      return 'Lancez la commande ci-dessous dans un terminal pour voir l’erreur complète.';
+      return t('Run the command below in a terminal to see the full error.');
   }
 }
 
 function twigReason(d: DiagnosisInput): string {
-  if (!d.vendor) return 'vendor/ absent : le cœur de Twig vient d’une table embarquée.';
-  if (!d.container.path) return 'pas de XML du conteneur : les extensions Twig des bundles sont inconnues.';
-  return 'une extension Twig n’a pas pu être lue entièrement (nom dynamique, classe parente illisible).';
+  if (!d.vendor) return t('no vendor/: the Twig core comes from a built-in table.');
+  if (!d.container.path) return t('no container XML: the Twig extensions of the bundles are unknown.');
+  return t('a Twig extension could not be fully read (dynamic name, unreadable parent class).');
 }
 
 /** Problèmes détectés, triés par gravité (erreurs, avertissements, informations). */
@@ -109,8 +110,8 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
   if (!d.vendor) {
     out.push({
       level: 'warning',
-      message: 'vendor/ absent',
-      hint: 'Lancez composer install : le cœur de Twig, les bundles, les formulaires et les événements sont lus dans vendor/ (sinon : tables embarquées).',
+      message: t('vendor/ is missing'),
+      hint: t('Run composer install: the Twig core, bundles, forms and events are read from vendor/ (built-in tables otherwise).'),
     });
   }
 
@@ -119,23 +120,23 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
     if (d.container.configured) {
       out.push({
         level: 'error',
-        message: `XML du conteneur introuvable (symfony.containerXmlPath : ${d.settings.containerXmlPath})`,
-        hint: 'Vérifiez le chemin, relatif à la racine du projet, ou videz le réglage pour la détection automatique.',
+        message: t('Container XML not found (symfony.containerXmlPath: {0})', d.settings.containerXmlPath),
+        hint: t('Check the path, relative to the project root, or clear the setting for automatic detection.'),
       });
     } else {
       out.push({
         level: 'warning',
-        message: 'Aucun XML du conteneur dans var/cache/dev/',
+        message: t('No container XML in var/cache/dev/'),
         hint: docker
-          ? 'Lancez « Symfony: Refresh index » (cache:warmup dans le conteneur) ; var/ doit être partagé avec l’hôte (volume).'
-          : 'Lancez bin/console cache:warmup, ou « Symfony: Refresh index ».',
+          ? t('Run "Symfony: Refresh index" (cache:warmup in the container); var/ must be shared with the host (volume).')
+          : t('Run bin/console cache:warmup, or "Symfony: Refresh index".'),
       });
     }
   } else if (d.newestConfig && d.container.mtimeMs !== undefined && d.newestConfig.mtimeMs > d.container.mtimeMs + MTIME_TOLERANCE_MS) {
     out.push({
       level: 'warning',
-      message: `Le XML du conteneur est plus ancien que ${relative(d.root, d.newestConfig.path)}`,
-      hint: 'Services et paramètres peut-être périmés : « Symfony: Refresh index » lance cache:warmup (ou rechargez une page de l’application).',
+      message: t('The container XML is older than {0}', relative(d.root, d.newestConfig.path)),
+      hint: t('Services and parameters may be outdated: "Symfony: Refresh index" runs cache:warmup (or reload a page of the application).'),
     });
   }
 
@@ -146,20 +147,20 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
     if (!docker) {
       out.push({
         level: 'warning',
-        message: `Le conteneur a été compilé dans ${projectDir} (Docker ?), mais symfony.executor vaut « local »`,
-        hint: `Réglez symfony.executor = docker, symfony.dockerService (service PHP de compose.yaml) et symfony.dockerWorkdir = ${projectDir}.`,
+        message: t('The container was compiled in {0} (Docker?), but symfony.executor is "local"', projectDir),
+        hint: t('Set symfony.executor = docker, symfony.dockerService (PHP service of compose.yaml) and symfony.dockerWorkdir = {0}.', projectDir),
       });
     } else if (workdir === '') {
       out.push({
         level: 'info',
-        message: `symfony.dockerWorkdir est vide ; le conteneur voit le projet dans ${projectDir}`,
-        hint: `Réglez symfony.dockerWorkdir = ${projectDir} : chemins du conteneur convertis sans les deviner, console lancée dans ce dossier.`,
+        message: t('symfony.dockerWorkdir is empty; the container sees the project in {0}', projectDir),
+        hint: t('Set symfony.dockerWorkdir = {0}: container paths are converted without guessing, and the console runs in that folder.', projectDir),
       });
     } else if (workdir !== projectDir) {
       out.push({
         level: 'warning',
-        message: `symfony.dockerWorkdir (${workdir}) diffère du dossier du projet dans le conteneur (${projectDir})`,
-        hint: `Réglez symfony.dockerWorkdir = ${projectDir}.`,
+        message: t('symfony.dockerWorkdir ({0}) differs from the project folder in the container ({1})', workdir, projectDir),
+        hint: t('Set symfony.dockerWorkdir = {0}.', projectDir),
       });
     }
   }
@@ -168,13 +169,13 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
   if (d.console.state === 'skipped') {
     out.push({
       level: 'info',
-      message: 'Dossier non approuvé : bin/console n’est pas exécuté',
-      hint: 'Approuvez le dossier (Workspace Trust) pour les routes exactes (debug:router) et cache:warmup.',
+      message: t('Untrusted folder: bin/console is not run'),
+      hint: t('Trust the folder (Workspace Trust) to get the exact routes (debug:router) and cache:warmup.'),
     });
   } else if (d.console.state === 'failed') {
     out.push({
       level: 'error',
-      message: `bin/console a échoué (${CONSOLE_ERROR_TEXT[d.console.kind]}) : ${d.console.message.split('\n')[0]}`,
+      message: t('bin/console failed ({0}): {1}', CONSOLE_ERROR_TEXT[d.console.kind](), d.console.message.split('\n')[0]!),
       hint: consoleHint(d, d.console.kind),
     });
   }
@@ -183,18 +184,18 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
   if (d.status.routeSource === 'static' && !d.status.routesComplete) {
     out.push({
       level: 'warning',
-      message: 'Routes incomplètes (analyse statique)',
-      hint: 'Le diagnostic « route inconnue » est désactivé ; la console (debug:router) donne l’index complet.',
+      message: t('Incomplete routes (static analysis)'),
+      hint: t('The "unknown route" diagnostic is disabled; the console (debug:router) gives the complete index.'),
     });
   }
   if (!d.twigComplete) {
-    out.push({ level: 'info', message: 'Index Twig incomplet : filtres, fonctions et tests inconnus non signalés', hint: twigReason(d) });
+    out.push({ level: 'info', message: t('Incomplete Twig index: unknown filters, functions and tests are not reported'), hint: twigReason(d) });
   }
   if (d.status.configSource === 'builtin') {
     out.push({
       level: 'info',
-      message: 'Clés de configuration : table embarquée, options inconnues non signalées',
-      hint: 'config/reference.php (Symfony 7.4+) ou la console donnent les options exactes du projet.',
+      message: t('Configuration keys: built-in table, unknown options are not reported'),
+      hint: t('config/reference.php (Symfony 7.4+) or the console give the exact options of the project.'),
     });
   }
   return out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
@@ -202,28 +203,28 @@ export function diagnosisFindings(d: DiagnosisInput): Finding[] {
 
 function age(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return t('just now');
+  if (minutes < 60) return t('{0} min ago', minutes);
   const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `il y a ${hours} h` : `il y a ${Math.floor(hours / 24)} j`;
+  return hours < 48 ? t('{0} h ago', hours) : t('{0} d ago', Math.floor(hours / 24));
 }
 
-const code = (v: string) => (v === '' ? '(vide)' : `\`${v}\``);
+const code = (v: string) => (v === '' ? t('(empty)') : `\`${v}\``);
 
 function projectSection(d: DiagnosisInput): string[] {
-  const lines = [`## ${d.root}`, '', d.detection === 'setting' ? 'Racine imposée par `symfony.projectRoot`.' : 'Racine détectée automatiquement.', ''];
+  const lines = [`## ${d.root}`, '', d.detection === 'setting' ? t('Root set by `symfony.projectRoot`.') : t('Root detected automatically.'), ''];
 
-  lines.push('### Problèmes', '');
+  lines.push(`### ${t('Problems')}`, '');
   const findings = diagnosisFindings(d);
-  if (findings.length === 0) lines.push('✅ Aucun problème détecté.');
+  if (findings.length === 0) lines.push(`✅ ${t('No problem detected.')}`);
   for (const f of findings) lines.push(`- ${LEVEL_ICON[f.level]} **${f.message}**${f.hint ? ` — ${f.hint}` : ''}`);
 
-  lines.push('', '### Projet', '', '| | |', '| --- | --- |');
-  lines.push(`| symfony/framework-bundle | ${d.frameworkConstraint}${d.symfonyVersion ? ` (installé : ${d.symfonyVersion})` : ''} |`);
-  lines.push(`| vendor/ | ${d.vendor ? 'présent' : 'absent'} |`);
+  lines.push('', `### ${t('Project')}`, '', '| | |', '| --- | --- |');
+  lines.push(`| symfony/framework-bundle | ${d.frameworkConstraint}${d.symfonyVersion ? ` (${t('installed: {0}', d.symfonyVersion)})` : ''} |`);
+  lines.push(`| vendor/ | ${d.vendor ? t('present') : t('missing')} |`);
 
   const s = d.settings;
-  lines.push('', '### Réglages', '', '| Réglage | Valeur |', '| --- | --- |');
+  lines.push('', `### ${t('Settings')}`, '', `| ${t('Setting')} | ${t('Value')} |`, '| --- | --- |');
   const settings: Array<[string, string]> = [
     ['symfony.projectRoot', s.projectRoot],
     ['symfony.executor', s.executor],
@@ -236,22 +237,22 @@ function projectSection(d: DiagnosisInput): string[] {
   ];
   for (const [name, value] of settings) lines.push(`| \`${name}\` | ${code(value)} |`);
 
-  lines.push('', '### Conteneur compilé', '');
+  lines.push('', `### ${t('Compiled container')}`, '');
   if (d.container.path) {
     const when = d.container.mtimeMs !== undefined ? ` (${age(d.now - d.container.mtimeMs)})` : '';
-    lines.push(`- XML : \`${relative(d.root, d.container.path)}\`${when}`);
-    if (d.container.projectDir) lines.push(`- \`kernel.project_dir\` : \`${d.container.projectDir}\``);
+    lines.push(`- ${t('XML: {0}', `\`${relative(d.root, d.container.path)}\`${when}`)}`);
+    if (d.container.projectDir) lines.push(`- ${t('{0}: {1}', '`kernel.project_dir`', `\`${d.container.projectDir}\``)}`);
   } else {
-    lines.push('- XML : introuvable');
+    lines.push(`- ${t('XML: {0}', t('not found'))}`);
   }
-  if (d.newestConfig) lines.push(`- Configuration modifiée en dernier : \`${relative(d.root, d.newestConfig.path)}\` (${age(d.now - d.newestConfig.mtimeMs)})`);
+  if (d.newestConfig) lines.push(`- ${t('Last modified configuration: {0} ({1})', `\`${relative(d.root, d.newestConfig.path)}\``, age(d.now - d.newestConfig.mtimeMs))}`);
 
   lines.push('', '### Console', '');
   const c = d.console;
-  if (c.state === 'skipped') lines.push('- Non exécutée : dossier non approuvé.');
+  if (c.state === 'skipped') lines.push(`- ${t('Not run: untrusted folder.')}`);
   else {
-    if (c.command) lines.push(`- Commande : \`${c.command}\``);
-    lines.push(c.state === 'ok' ? `- Résultat : ${c.version} en ${c.durationMs} ms` : `- Erreur (${CONSOLE_ERROR_TEXT[c.kind]}) : ${c.message}`);
+    if (c.command) lines.push(`- ${t('Command: {0}', `\`${c.command}\``)}`);
+    lines.push(c.state === 'ok' ? `- ${t('Result: {0} in {1} ms', c.version, c.durationMs)}` : `- ${t('Error ({0}): {1}', CONSOLE_ERROR_TEXT[c.kind](), c.message)}`);
   }
 
   lines.push('', '### Index', '');
@@ -261,11 +262,11 @@ function projectSection(d: DiagnosisInput): string[] {
 
 /** Rapport complet ; `folders` : dossiers du workspace parcourus. */
 export function formatDiagnosis(report: { folders: readonly string[]; projects: readonly DiagnosisInput[] }): string {
-  const lines = ['# Diagnostic Compass for Symfony', ''];
+  const lines = [`# ${t('Compass for Symfony diagnosis')}`, ''];
   if (report.projects.length === 0) {
-    lines.push('Aucun projet Symfony détecté (composer.json qui requiert `symfony/framework-bundle`).', '', 'Dossiers parcourus (et leurs sous-dossiers sur deux niveaux) :');
+    lines.push(t('No Symfony project detected (composer.json that requires `symfony/framework-bundle`).'), '', t('Searched folders (and their subfolders, two levels deep):'));
     for (const f of report.folders) lines.push(`- \`${f}\``);
-    lines.push('', 'Projet plus profond ou ailleurs : indiquez sa racine dans le réglage `symfony.projectRoot`.');
+    lines.push('', t('Project deeper or elsewhere: set its root in the `symfony.projectRoot` setting.'));
     return lines.join('\n');
   }
   for (const p of report.projects) lines.push(...projectSection(p), '');
@@ -324,7 +325,9 @@ async function checkConsole(settings: SymfonySettings, root: string, trusted: bo
     const cmd = buildConsoleCommand(settings, root, args);
     command = [cmd.command, ...cmd.args].join(' ');
     const result = await runConsole(settings, root, args, { timeoutMs: CONSOLE_TIMEOUT_MS });
-    const first = result.stdout.trim().split('\n')[0] ?? '';
+    // Des avertissements PHP (php.ini) peuvent précéder la version.
+    const output = result.stdout.trim().split('\n');
+    const first = output.find((l) => l.startsWith('Symfony')) ?? output[0] ?? '';
     return { state: 'ok', command, version: first.replace(/\s+#.*$/, '').trim(), durationMs: result.durationMs };
   } catch (err) {
     const kind: ConsoleErrorKind = err instanceof ConsoleError ? err.kind : 'spawn';

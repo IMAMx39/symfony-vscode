@@ -114,7 +114,7 @@ class Parser {
   }
 
   private expect(value: string): void {
-    if (!this.is(value)) throw new ParseError(`« ${value} » attendu`);
+    if (!this.is(value)) throw new ParseError(`"${value}" expected`);
     this.i++;
   }
 
@@ -141,7 +141,7 @@ class Parser {
         this.expect(')');
         return inner[0]!;
       }
-      throw new ParseError(`« ${t.value} » inattendu`);
+      throw new ParseError(`unexpected "${t.value}"`);
     }
     this.i++;
     if (this.is('::')) {
@@ -188,14 +188,14 @@ class Parser {
         }
       } else {
         const keyToken = this.peek();
-        if (!keyToken || keyToken.kind === 'punct') throw new ParseError('clé attendue');
+        if (!keyToken || keyToken.kind === 'punct') throw new ParseError('key expected');
         this.i++;
         if (this.is('?')) this.i++;
         this.expect(':');
         fields.push({ key: keyToken.value, type: this.type(), offset: keyToken.offset });
       }
       if (this.is(',')) this.i++;
-      else if (!this.is('}')) throw new ParseError('« , » ou « } » attendu');
+      else if (!this.is('}')) throw new ParseError('"," or "}" expected');
     }
     this.expect('}');
     return { kind: 'shape', fields, ...(extra ? { extra } : {}), ...(extraUntyped ? { extraUntyped } : {}) };
@@ -224,7 +224,8 @@ function applyComment(node: ConfigNode, comment: string | undefined): void {
     const dep = /^Deprecated: ([\s\S]*)$/.exec(segment);
     if (d) node.default = d[1]!;
     else if (dep) node.deprecated = dep[1]!;
-    else if (segment) docs.push(segment);
+    // « Resolved at compile time » (Symfony 8, nœuds activables) n'apprend rien à l'utilisateur.
+    else if (segment && segment !== 'Resolved at compile time') docs.push(segment);
   }
   if (docs.length > 0) node.doc = docs.join(' ');
 }

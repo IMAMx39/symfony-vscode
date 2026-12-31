@@ -251,7 +251,7 @@ async function loadYamlMap(
       const namePrefix = typeof config['name_prefix'] === 'string' ? config['name_prefix'] : '';
       const trailing = config['trailing_slash_on_root'] !== false;
       if (typeof config['prefix'] === 'object' && config['prefix'] !== null) {
-        unresolved(ctx, `${file}#${name} (prefix localisé)`);
+        unresolved(ctx, `${file}#${name} (localized prefix)`);
         continue;
       }
       const type = typeof config['type'] === 'string' ? config['type'] : undefined;

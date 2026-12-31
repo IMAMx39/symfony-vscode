@@ -2,7 +2,7 @@
   "name": "compass-symfony",
   "displayName": "Compass for Symfony",
   "description": "Unofficial Symfony support: completion, go to definition, references, CodeLens and diagnostics for routes, Twig, services, translations, Doctrine, forms, security, assets and events.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "IMAMx39",
   "license": "MIT",
   "author": {
@@ -42,6 +42,7 @@
     "language server"
   ],
   "main": "./dist/extension.js",
+  "l10n": "./l10n",
   "activationEvents": [
     "workspaceContains:composer.json",
     "workspaceContains:*/composer.json",
@@ -53,7 +54,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Dans un dossier non approuvé, bin/console n'est jamais exécuté : seule l'analyse statique (attributs, YAML, XML, templates) est disponible.",
+      "description": "%untrustedWorkspaces.description%",
       "restrictedConfigurations": [
         "symfony.consolePath",
         "symfony.executor",
@@ -103,19 +104,19 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "Racine du projet Symfony (dossier de composer.json), relative au dossier du workspace. Vide = détection automatique : le dossier lui-même, sinon ses sous-dossiers sur deux niveaux (monorepo : backend/, apps/admin/…)."
+          "description": "%config.projectRoot%"
         },
         "symfony.runConsoleOnStartup": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Au démarrage, exécuter bin/console (debug:router…) en arrière-plan pour compléter l'index. Uniquement dans un dossier approuvé (Workspace Trust)."
+          "description": "%config.runConsoleOnStartup%"
         },
         "symfony.consolePath": {
           "type": "string",
           "default": "bin/console",
           "scope": "resource",
-          "description": "Chemin de la console Symfony, relatif à la racine du projet (ou au dossier de travail du conteneur avec l'exécuteur docker)."
+          "description": "%config.consolePath%"
         },
         "symfony.executor": {
           "type": "string",
@@ -124,111 +125,179 @@
             "docker"
           ],
           "enumDescriptions": [
-            "Exécute `php bin/console` sur la machine hôte.",
-            "Exécute `docker compose exec <service> php bin/console`."
+            "%config.executor.local%",
+            "%config.executor.docker%"
           ],
           "default": "local",
           "scope": "resource",
-          "description": "Manière d'exécuter la console Symfony."
+          "description": "%config.executor%"
         },
         "symfony.dockerService": {
           "type": "string",
           "default": "php",
           "scope": "resource",
-          "description": "Service docker compose qui exécute PHP (exécuteur docker)."
+          "description": "%config.dockerService%"
         },
         "symfony.dockerWorkdir": {
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "Racine du projet dans le conteneur (ex. /var/www/html). Sert à convertir les chemins conteneur ↔ hôte. Vide = dossier de travail par défaut du service."
+          "description": "%config.dockerWorkdir%"
         },
         "symfony.phpPath": {
           "type": "string",
           "default": "php",
           "scope": "machine-overridable",
-          "description": "Binaire PHP local (exécuteur local)."
+          "description": "%config.phpPath%"
         },
         "symfony.containerXmlPath": {
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "XML du conteneur compilé. Vide = auto-détection dans var/cache/dev/*DebugContainer.xml."
+          "description": "%config.containerXmlPath%"
         },
         "symfony.diagnostics.templates": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « template inconnu »."
+          "description": "%config.diagnostics.templates%"
         },
         "symfony.diagnostics.routes": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « route inconnue » et « paramètre de route requis manquant »."
+          "description": "%config.diagnostics.routes%"
         },
         "symfony.diagnostics.translations": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « traduction absente de la locale par défaut »."
+          "description": "%config.diagnostics.translations%"
         },
         "symfony.diagnostics.services": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « service ou paramètre inconnu » dans le YAML de config/ (seulement si le XML du conteneur compilé est présent)."
+          "description": "%config.diagnostics.services%"
         },
         "symfony.diagnostics.doctrine": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les diagnostics « champ d'entité inconnu » dans findBy() et le DQL du QueryBuilder."
+          "description": "%config.diagnostics.doctrine%"
         },
         "symfony.diagnostics.deprecations": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les dépréciations de la dernière compilation du conteneur (var/cache/dev/*Deprecations.log) dans le code et la configuration du projet."
+          "description": "%config.diagnostics.deprecations%"
         },
         "symfony.diagnostics.config": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Signaler les options de configuration inconnues dans config/packages/ (seulement si config/reference.php ou bin/console décrit les bundles du projet)."
+          "description": "%config.diagnostics.config%"
         },
         "symfony.diagnostics.twig": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Signaler les filtres, fonctions et tests Twig inconnus (seulement si les extensions Twig du projet et des bundles sont toutes connues)."
+          "description": "%config.diagnostics.twig%"
         },
         "symfony.inlayHints.translations": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher la traduction (locale par défaut) après les clés de traduction : 'clé'|trans, ->trans('clé'), t('clé')."
+          "description": "%config.inlayHints.translations%"
         },
         "symfony.inlayHints.routes": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "Afficher le chemin de la route après son nom : path('nom'), url('nom'), generateUrl('nom'), redirectToRoute('nom')."
+          "description": "%config.inlayHints.routes%"
         },
         "symfony.codeLens": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher les CodeLens : routes (méthodes, chemin, usages) au-dessus des actions de contrôleur, nombre d'usages en tête des templates."
+          "description": "%config.codeLens%"
         },
         "symfony.accessCodeLens": {
           "type": "boolean",
           "default": true,
           "scope": "resource",
-          "description": "Afficher au-dessus de chaque action de contrôleur qui peut y accéder : pare-feu, règle access_control, #[IsGranted] et denyAccessUnlessGranted() (nécessite symfony.codeLens)."
+          "description": "%config.accessCodeLens%"
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "getStarted",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "icon": "images/icon.png",
+        "steps": [
+          {
+            "id": "project",
+            "title": "%walkthrough.project.title%",
+            "description": "%walkthrough.project.description%",
+            "media": {
+              "markdown": "walkthrough/project.md"
+            },
+            "completionEvents": [
+              "onCommand:symfony.showStatus"
+            ]
+          },
+          {
+            "id": "trust",
+            "title": "%walkthrough.trust.title%",
+            "description": "%walkthrough.trust.description%",
+            "media": {
+              "markdown": "walkthrough/trust.md"
+            },
+            "when": "!isWorkspaceTrusted"
+          },
+          {
+            "id": "console",
+            "title": "%walkthrough.console.title%",
+            "description": "%walkthrough.console.description%",
+            "media": {
+              "markdown": "walkthrough/console.md"
+            }
+          },
+          {
+            "id": "docker",
+            "title": "%walkthrough.docker.title%",
+            "description": "%walkthrough.docker.description%",
+            "media": {
+              "markdown": "walkthrough/docker.md"
+            },
+            "completionEvents": [
+              "onSettingChanged:symfony.executor"
+            ]
+          },
+          {
+            "id": "diagnose",
+            "title": "%walkthrough.diagnose.title%",
+            "description": "%walkthrough.diagnose.description%",
+            "media": {
+              "markdown": "walkthrough/diagnose.md"
+            },
+            "completionEvents": [
+              "onCommand:symfony.diagnoseConfiguration"
+            ]
+          },
+          {
+            "id": "explore",
+            "title": "%walkthrough.explore.title%",
+            "description": "%walkthrough.explore.description%",
+            "media": {
+              "markdown": "walkthrough/explore.md"
+            }
+          }
+        ]
+      }
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "^12.0.0"

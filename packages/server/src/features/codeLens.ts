@@ -3,6 +3,7 @@
 // commande client SHOW_REFERENCES_COMMAND (VS Code : editor.action.showReferences).
 
 import type { CodeLens, Position } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { RouteInfo } from '../index/routeIndex';
 import type { Usage } from '../index/usageIndex';
 import type { ParsedDocument } from '../parsing/documents';
@@ -17,7 +18,7 @@ import { type ReferenceContext, usageLocation, usagesOf } from './symfonyReferen
 export const SHOW_REFERENCES_COMMAND = 'symfony.showReferences';
 
 export function usageCount(n: number): string {
-  return n === 0 ? 'aucun usage' : n === 1 ? '1 usage' : `${n} usages`;
+  return n === 0 ? t('no usages') : n === 1 ? t('1 usage') : t('{0} usages', n);
 }
 
 function lens(doc: ParsedDocument, position: Position, title: string, usages: readonly Usage[]): CodeLens {
@@ -72,12 +73,12 @@ function renderedByLenses(ctx: ReferenceContext, doc: ParsedDocument, usages: re
   for (const u of usages) if (u.caller) byCaller.set(u.caller, [...(byCaller.get(u.caller) ?? []), u]);
   const top = { line: 0, character: 0 };
   if (byCaller.size > MAX_CALLERS) {
-    return [lens(doc, top, `rendu par ${byCaller.size} méthodes`, [...byCaller.values()].flat())];
+    return [lens(doc, top, t('rendered by {0} methods', byCaller.size), [...byCaller.values()].flat())];
   }
   return [...byCaller].map(([caller, calls]) => {
     const [cls = '', method = ''] = caller.split('::');
     const route = ctx.routes.forController(caller)[0] ?? (method === '__invoke' ? ctx.routes.forController(cls)[0] : undefined);
-    const title = `rendu par ${cls.slice(cls.lastIndexOf('\\') + 1)}::${method}${route ? ` · ${routeSummary(route)}` : ''}`;
+    const title = `${t('rendered by {0}', `${cls.slice(cls.lastIndexOf('\\') + 1)}::${method}`)}${route ? ` · ${routeSummary(route)}` : ''}`;
     return lens(doc, top, title, calls);
   });
 }

@@ -1,6 +1,7 @@
 // Survol d'un ID de service (classe, alias, visibilité, tags) ou d'un paramètre (valeur).
 
 import { type Hover, MarkupKind, type Position } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParameterInfo, ParameterValue, ServiceDefinition } from '../index/serviceIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { type ServiceContext, symbolReferenceAt } from './serviceReferences';
@@ -16,13 +17,13 @@ export function shortValue(value: ParameterValue, max = 60): string {
 
 export function serviceMarkdown(def: ServiceDefinition, resolvedClass: string | undefined): string {
   const lines = [`**${def.id}**`, ''];
-  if (def.alias) lines.push(`Alias de \`${def.alias}\``);
-  else if (resolvedClass) lines.push(`Classe : \`${resolvedClass}\``);
-  lines.push('', [def.public ? 'public' : 'privé', def.abstract ? 'abstrait' : ''].filter(Boolean).join(', '));
+  if (def.alias) lines.push(t('Alias of {0}', `\`${def.alias}\``));
+  else if (resolvedClass) lines.push(t('Class: {0}', `\`${resolvedClass}\``));
+  lines.push('', [def.public ? t('public') : t('private'), def.abstract ? t('abstract') : ''].filter(Boolean).join(', '));
   if (def.tags.length > 0) {
-    const shown = [...new Set(def.tags)].slice(0, MAX_TAGS).map((t) => `\`${t}\``);
+    const shown = [...new Set(def.tags)].slice(0, MAX_TAGS).map((tag) => `\`${tag}\``);
     const more = def.tags.length > MAX_TAGS ? ', …' : '';
-    lines.push('', `Tags : ${shown.join(', ')}${more}`);
+    lines.push('', t('Tags: {0}', `${shown.join(', ')}${more}`));
   }
   return lines.join('\n');
 }

@@ -6,9 +6,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- **Stimulus**: completion, go to definition and hover for `data-action`, targets, values, classes and outlets in
+  templates, and for the arguments of `stimulus_action()`, `stimulus_target()` and `stimulus_controller()`.
+- **Live Components**: completion, go to definition and hover for `data-model`, `data-live-action-param` and
+  `live_action()`, from `#[LiveProp]`, `#[LiveAction]` and `#[LiveArg]`.
+- **English messages**: diagnostics, hovers, CodeLens, reports, settings and the translation manager are now in
+  English by default, and stay in French when VS Code is in French.
+- **Getting started page** (`Welcome: Open Walkthrough…`): project detection, Workspace Trust, local PHP or Docker,
+  and a final check of the configuration.
+- Symfony 8 support, checked against a Symfony 8.1 project.
+
 ### Changed
 
+- Smaller download: the JavaScript of the extension is about half its previous size (minified).
 - New icon: a simpler compass in the same style as Gitlo, Bip and Creno, easier to read at small sizes.
+
+### Fixed
+
+- PHP startup warnings printed before the console output no longer break the reading of bundle options nor the
+  version shown by `Symfony: Diagnose configuration`.
+
+### Security
+
+- Updated `minimatch`, bundled with the extension, to fix published advisories.
 
 ## [0.2.0] - 2026-12-07
 

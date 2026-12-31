@@ -30,7 +30,7 @@ let runtimeReady: Promise<void> | undefined;
 function initRuntime(runtimeWasm: string): Promise<void> {
   runtimeReady ??= Parser.init({ locateFile: () => runtimeWasm }).catch((err: unknown) => {
     runtimeReady = undefined; // autoriser une nouvelle tentative
-    throw new Error(`Initialisation de web-tree-sitter impossible (${runtimeWasm}) : ${String(err)}`);
+    throw new Error(`Could not initialize web-tree-sitter (${runtimeWasm}): ${String(err)}`);
   });
   return runtimeReady;
 }
@@ -64,7 +64,7 @@ async function loadQueries(dir: string, name: GrammarName, language: Language): 
     try {
       queries.set(file.slice(0, -'.scm'.length), new Query(language, source));
     } catch (err) {
-      throw new Error(`Requête invalide ${name}/${file} : ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(`Invalid query ${name}/${file}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
   return queries;
@@ -98,7 +98,7 @@ export class Parsers {
 
   private grammar(name: GrammarName): LoadedGrammar {
     const g = this.grammars.get(name);
-    if (!g) throw new Error(`Grammaire non chargée : ${name}`);
+    if (!g) throw new Error(`Grammar not loaded: ${name}`);
     return g;
   }
 

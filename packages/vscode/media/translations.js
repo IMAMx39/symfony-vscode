@@ -7,6 +7,14 @@
   const vscode = acquireVsCodeApi();
   const MAX_ROWS = 1500;
 
+  /** Traductions des textes de la vue (texte anglais → texte), fournies par l'extension. */
+  const l10n = JSON.parse(document.body.dataset.l10n || '{}');
+
+  /** @param {string} message @param {...(string | number)} args */
+  function t(message, ...args) {
+    return String(l10n[message] || message).replace(/\{(\d+)\}/g, (m, i) => String(args[Number(i)] ?? m));
+  }
+
   /** @type {any[]} */
   let tables = [];
   const saved = vscode.getState() || {};
@@ -72,10 +80,10 @@
       .map((t) => `<option value="${escapeHtml(t.root)}"${t === table ? ' selected' : ''}>${escapeHtml(t.root.split(/[\\/]/).pop() || t.root)}</option>`)
       .join('');
     if (state.domain && !table.domains.some((d) => d.domain === state.domain)) state.domain = '';
-    const options = [`<option value="">Tous les domaines</option>`];
+    const options = [`<option value="">${escapeHtml(t('All domains'))}</option>`];
     for (const d of table.domains) {
       const missing = d.rows.filter((r) => rowMissing(r, table.locales)).length;
-      const label = `${d.domain} (${d.rows.length}${missing ? ` · ${missing} manquante${missing > 1 ? 's' : ''}` : ''})`;
+      const label = `${d.domain} (${d.rows.length}${missing ? ` · ${missing === 1 ? t('1 missing') : t('{0} missing', missing)}` : ''})`;
       options.push(`<option value="${escapeHtml(d.domain)}"${d.domain === state.domain ? ' selected' : ''}>${escapeHtml(label)}</option>`);
     }
     domainSelect.innerHTML = options.join('');
@@ -92,7 +100,7 @@
       projectSelect.hidden = true;
       domainSelect.innerHTML = '';
       summary.textContent = '';
-      content.innerHTML = '<p class="empty">Aucun projet Symfony indexé (ou index des traductions en cours de construction).</p>';
+      content.innerHTML = `<p class="empty">${escapeHtml(t('No indexed Symfony project (or the translation index is still being built).'))}</p>`;
       return;
     }
     state.project = table.root;
@@ -122,30 +130,30 @@
         const files = Object.values(d.catalogues).flat();
         body.push(
           `<tr class="domain"><td colspan="${locales.length + 2}">${escapeHtml(d.domain)}` +
-            `<span class="files">${files.length ? escapeHtml(files.join(' · ')) : 'aucun catalogue du projet'}</span></td></tr>`,
+            `<span class="files">${files.length ? escapeHtml(files.join(' · ')) : escapeHtml(t('no catalogue in the project'))}</span></td></tr>`,
         );
       }
       body.push(...rows);
     }
 
-    summary.textContent = `${total} clé${total > 1 ? 's' : ''} · ${missingCount} incomplète${missingCount > 1 ? 's' : ''}`;
+    summary.textContent = `${total === 1 ? t('1 key') : t('{0} keys', total)} · ${missingCount === 1 ? t('1 incomplete') : t('{0} incomplete', missingCount)}`;
     if (body.length === 0) {
-      content.innerHTML = '<p class="empty">Aucune traduction ne correspond aux filtres.</p>';
+      content.innerHTML = `<p class="empty">${escapeHtml(t('No translation matches the filters.'))}</p>`;
       return;
     }
     const head =
-      '<tr><th class="key">Clé</th><th class="usages" title="Usages dans le code PHP, Twig et YAML">Usages</th>' +
-      locales.map((l) => `<th>${escapeHtml(l)}${l === table.defaultLocale ? ' <span class="default">défaut</span>' : ''}</th>`).join('') +
+      `<tr><th class="key">${escapeHtml(t('Key'))}</th><th class="usages" title="${escapeHtml(t('Usages in PHP, Twig and YAML code'))}">${escapeHtml(t('Usages'))}</th>` +
+      locales.map((l) => `<th>${escapeHtml(l)}${l === table.defaultLocale ? ` <span class="default">${escapeHtml(t('default'))}</span>` : ''}</th>`).join('') +
       '</tr>';
-    const more = shown >= MAX_ROWS ? `<p class="empty">Seules les ${MAX_ROWS} premières clés sont affichées : affinez la recherche.</p>` : '';
+    const more = shown >= MAX_ROWS ? `<p class="empty">${escapeHtml(t('Only the first {0} keys are shown: refine the search.', MAX_ROWS))}</p>` : '';
     content.innerHTML = `<table><thead>${head}</thead><tbody>${body.join('')}</tbody></table>${more}`;
   }
 
   function rowHtml(table, row, di, ri) {
-    const badge = row.declared ? '' : ' <span class="badge" title="Utilisée dans le code, absente de tous les catalogues">non déclarée</span>';
+    const badge = row.declared ? '' : ` <span class="badge" title="${escapeHtml(t('Used in the code, missing from every catalogue'))}">${escapeHtml(t('undeclared'))}</span>`;
     const usages = row.usages.length
-      ? `<a href="#" class="open-usages" title="Afficher les usages">${row.usages.length}</a>`
-      : '<span class="zero" title="Aucun usage statique trouvé (clé peut-être construite dynamiquement)">0</span>';
+      ? `<a href="#" class="open-usages" title="${escapeHtml(t('Show usages'))}">${row.usages.length}</a>`
+      : `<span class="zero" title="${escapeHtml(t('No static usage found (the key may be built dynamically)'))}">0</span>`;
     const cells = table.locales
       .map((locale) => {
         const cell = row.cells[locale];
@@ -155,13 +163,13 @@
         else if (isPlaceholder(cell.value)) classes.push('todo');
         for (const p of pending.values()) if (p.cellKey === key) classes.push('saving');
         const title = cell
-          ? `${cell.file || 'en cours d’enregistrement'} — double-clic pour modifier, Ctrl+clic pour ouvrir`
-          : 'Manquante — double-clic pour ajouter';
-        return `<td class="${classes.join(' ')}" data-locale="${escapeHtml(locale)}" tabindex="0" title="${escapeHtml(title)}">${cell ? escapeHtml(cell.value) : ''}</td>`;
+          ? t('{0} — double-click to edit, Ctrl+click to open', cell.file || t('saving'))
+          : t('Missing — double-click to add');
+        return `<td class="${classes.join(' ')}"${cell ? '' : ` data-placeholder="${escapeHtml(t('missing'))}"`} data-locale="${escapeHtml(locale)}" tabindex="0" title="${escapeHtml(title)}">${cell ? escapeHtml(cell.value) : ''}</td>`;
       })
       .join('');
     return (
-      `<tr data-d="${di}" data-r="${ri}"><td class="key"><a href="#" class="open-key" title="Aller à la déclaration">${escapeHtml(row.key)}</a>${badge}</td>` +
+      `<tr data-d="${di}" data-r="${ri}"><td class="key"><a href="#" class="open-key" title="${escapeHtml(t('Go to declaration'))}">${escapeHtml(row.key)}</a>${badge}</td>` +
       `<td class="usages">${usages}</td>${cells}</tr>`
     );
   }
@@ -310,7 +318,7 @@
       }
       render();
     } else if (message.type === 'error') {
-      content.innerHTML = `<p class="empty">Erreur : ${escapeHtml(message.message)}</p>`;
+      content.innerHTML = `<p class="empty">${escapeHtml(t('Error: {0}', message.message))}</p>`;
     }
   });
 

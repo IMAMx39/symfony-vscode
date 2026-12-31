@@ -16,22 +16,22 @@ export function phpUnserialize(data: Buffer | string): PhpValue {
   let pos = 0;
 
   const fail = (what: string): never => {
-    throw new UnserializeError(`serialize() PHP illisible à l'octet ${pos} : ${what}`);
+    throw new UnserializeError(`Unreadable PHP serialize() data at byte ${pos}: ${what}`);
   };
   const expect = (char: string): void => {
-    if (buf[pos] !== char.charCodeAt(0)) fail(`« ${char} » attendu`);
+    if (buf[pos] !== char.charCodeAt(0)) fail(`"${char}" expected`);
     pos++;
   };
   const readUntil = (char: string): string => {
     const end = buf.indexOf(char.charCodeAt(0), pos);
-    if (end < 0) fail(`« ${char} » attendu`);
+    if (end < 0) fail(`"${char}" expected`);
     const text = buf.toString('latin1', pos, end);
     pos = end + 1;
     return text;
   };
   const readInt = (char: string): number => {
     const text = readUntil(char);
-    if (!/^-?\d+$/.test(text)) fail(`entier attendu, « ${text} » trouvé`);
+    if (!/^-?\d+$/.test(text)) fail(`integer expected, found "${text}"`);
     return Number(text);
   };
 
@@ -55,14 +55,14 @@ export function phpUnserialize(data: Buffer | string): PhpValue {
         if (text === '-INF') return -Infinity;
         if (text === 'NAN') return NaN;
         const n = Number(text);
-        if (Number.isNaN(n)) fail(`nombre attendu, « ${text} » trouvé`);
+        if (Number.isNaN(n)) fail(`number expected, found "${text}"`);
         return n;
       }
       case 's': {
         expect(':');
         const length = readInt(':');
         expect('"');
-        if (pos + length > buf.length) fail('chaîne tronquée');
+        if (pos + length > buf.length) fail('truncated string');
         const text = buf.toString('utf8', pos, pos + length);
         pos += length;
         expect('"');
@@ -76,14 +76,14 @@ export function phpUnserialize(data: Buffer | string): PhpValue {
         const out: PhpArray = {};
         for (let i = 0; i < count; i++) {
           const key = value();
-          if (typeof key !== 'string' && typeof key !== 'number') fail('clé de tableau invalide');
+          if (typeof key !== 'string' && typeof key !== 'number') fail('invalid array key');
           out[String(key)] = value();
         }
         expect('}');
         return out;
       }
       default:
-        return fail(`type « ${type} » non pris en charge`);
+        return fail(`unsupported type "${type}"`);
     }
   };
 

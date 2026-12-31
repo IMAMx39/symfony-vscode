@@ -7,7 +7,7 @@ import type { TemplateIndex } from './templateIndex';
 export interface TwigComponent {
   name: string;
   /** Composant à classe ; absent pour un composant anonyme. */
-  class?: { fqcn: string; location: SourceLocation; props: ComponentProp[] };
+  class?: { fqcn: string; location: SourceLocation; props: ComponentProp[]; live?: NonNullable<ComponentClass['live']> };
   /** Nom logique du template. */
   template: string;
 }
@@ -45,7 +45,7 @@ export class ComponentIndex {
     if (!config.enabled) return new ComponentIndex(byName);
     for (const cls of classes) {
       const { name, template } = classComponentNames(cls, config);
-      byName.set(name, { name, template, class: { fqcn: cls.fqcn, location: cls.location, props: cls.props } });
+      byName.set(name, { name, template, class: { fqcn: cls.fqcn, location: cls.location, props: cls.props, ...(cls.live ? { live: cls.live } : {}) } });
     }
     const classTemplates = new Set([...byName.values()].map((c) => c.template));
     const prefix = `${config.anonymousDirectory}/`;

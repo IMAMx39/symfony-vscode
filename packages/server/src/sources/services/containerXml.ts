@@ -88,7 +88,7 @@ export function readContainerXml(file: string): Promise<ServiceData> {
     const parser = sax.createStream(true, { trim: false });
     const fail = (err: unknown): void => {
       stream.destroy();
-      reject(new Error(`XML du conteneur illisible (${file}) : ${err instanceof Error ? err.message : String(err)}`));
+      reject(new Error(`Unreadable container XML (${file}): ${err instanceof Error ? err.message : String(err)}`));
     };
 
     parser.on('opentag', (tag) => {
@@ -166,7 +166,7 @@ export function readContainerXml(file: string): Promise<ServiceData> {
 
     parser.on('error', fail);
     parser.on('end', () => {
-      if (stack.length > 0) fail(new Error('document tronqué'));
+      if (stack.length > 0) fail(new Error('truncated document'));
       else resolve({ services, parameters, listeners });
     });
 

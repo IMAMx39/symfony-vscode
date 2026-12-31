@@ -5,6 +5,7 @@
 
 import path from 'node:path';
 import { type SymbolInformation, SymbolKind } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ComponentIndex } from '../index/componentIndex';
 import type { RouteIndex, SourceLocation } from '../index/routeIndex';
 import type { ServiceIndex } from '../index/serviceIndex';
@@ -63,14 +64,14 @@ function* projectSymbols(ctx: WorkspaceSymbolContext): Generator<SymbolInformati
   }
   for (const name of ctx.services.parameterNames()) {
     const declaration = ctx.services.getParameter(name)?.declaration;
-    if (declaration && inside(declaration.path)) yield symbol(name, SymbolKind.Constant, 'paramètre', declaration);
+    if (declaration && inside(declaration.path)) yield symbol(name, SymbolKind.Constant, t('parameter'), declaration);
   }
   for (const domain of ctx.translations.domains()) {
     for (const key of ctx.translations.keys(domain)) {
       const entries = [...ctx.translations.translations(domain, key).entries()].filter(([, e]) => inside(e.location.path));
       // Locale par défaut d'abord.
       const entry = entries.find(([locale]) => locale === ctx.translations.defaultLocale) ?? entries[0];
-      if (entry) yield symbol(key, SymbolKind.String, `traduction · ${domain}`, entry[1].location);
+      if (entry) yield symbol(key, SymbolKind.String, `${t('translation')} · ${domain}`, entry[1].location);
     }
   }
   for (const component of ctx.components.all()) {
@@ -78,13 +79,13 @@ function* projectSymbols(ctx: WorkspaceSymbolContext): Generator<SymbolInformati
       const file = ctx.templates.resolve(component.template)[0]?.path;
       return file ? { path: file, line: 0, character: 0 } : undefined;
     })();
-    if (at && inside(at.path)) yield symbol(component.name, SymbolKind.Struct, 'composant', at);
+    if (at && inside(at.path)) yield symbol(component.name, SymbolKind.Struct, t('component'), at);
   }
   for (const name of ctx.events.names()) {
     const event = ctx.events.get(name);
     // `App\Event\ShopEvents::ORDER_PLACED` → `ShopEvents::ORDER_PLACED`.
     const constant = event?.constant?.replace(/^.*\\/, '');
-    if (event?.location) yield symbol(name, SymbolKind.Event, constant ? `événement · ${constant}` : 'événement', event.location);
+    if (event?.location) yield symbol(name, SymbolKind.Event, constant ? `${t('event')} · ${constant}` : t('event'), event.location);
   }
 }
 

@@ -10,6 +10,7 @@
 
 import path from 'node:path';
 import type { Location, Range, WorkspaceEdit } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { TranslationIndex } from '../index/translationIndex';
 import type { UsageIndex } from '../index/usageIndex';
 import { pathToUri } from '../project/uri';
@@ -182,9 +183,9 @@ export async function translationEdit(
   readText: (file: string) => Promise<string>,
 ): Promise<TranslationEditResult> {
   const { domain, locale, key, value } = request;
-  if (!DOMAIN_NAME.test(domain)) return { error: `Domaine invalide : ${domain}` };
-  if (!LOCALE_NAME.test(locale)) return { error: `Locale invalide : ${locale}` };
-  if (key === '') return { error: 'Clé vide' };
+  if (!DOMAIN_NAME.test(domain)) return { error: t('Invalid domain: {0}', domain) };
+  if (!LOCALE_NAME.test(locale)) return { error: t('Invalid locale: {0}', locale) };
+  if (key === '') return { error: t('Empty key') };
   const root = ctx.projectRoot;
   const ofDomain = ctx.catalogues.filter((c) => c.domain === domain && isProjectFile(root, c.path));
   const ofLocale = ofDomain.filter((c) => c.locale === locale);
@@ -192,7 +193,7 @@ export async function translationEdit(
   // 1. Valeur existante : dans le dernier catalogue qui déclare la clé.
   const declaring = [...ofLocale].reverse().find((c) => c.entries.some((e) => e.key === key));
   if (declaring) {
-    if (declaring.format === 'json') return { error: `Format JSON non pris en charge : ${relativePath(root, declaring.path)}` };
+    if (declaring.format === 'json') return { error: t('JSON format not supported: {0}', relativePath(root, declaring.path)) };
     const text = await readText(declaring.path);
     const replacement = replacementFor(declaring.format, text, key, value);
     if (replacement) return { edit: textEdit(declaring.path, text, replacement), file: declaring.path, created: false };
@@ -209,11 +210,11 @@ export async function translationEdit(
       return { edit: textEdit(catalogue.path, text, { offset: insertion.offset, length: 0, text: insertion.text }), file: catalogue.path, created: false };
     }
   }
-  if (ofLocale.length > 0) return { error: `Impossible de modifier ${relativePath(root, ofLocale[0]!.path)}` };
+  if (ofLocale.length > 0) return { error: t('Cannot modify {0}', relativePath(root, ofLocale[0]!.path)) };
 
   // 3. Pas de catalogue dans cette locale : à côté de ceux du domaine (locale par défaut d'abord).
   const sibling = ofDomain.find((c) => c.locale === ctx.translations.defaultLocale) ?? ofDomain[0];
   const file = path.join(sibling ? path.dirname(sibling.path) : ctx.defaultPath, `${domain}.${locale}.yaml`);
-  if (!isProjectFile(root, file)) return { error: `Hors du projet : ${file}` };
+  if (!isProjectFile(root, file)) return { error: t('Outside the project: {0}', file) };
   return { edit: createFileEdit(file, yamlInsertion('', key, value)?.text ?? ''), file, created: true };
 }

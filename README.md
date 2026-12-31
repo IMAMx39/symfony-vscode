@@ -18,7 +18,7 @@ through the things Symfony wires together by name.
 It works alongside a PHP extension such as Intelephense, which keeps handling generic PHP
 (types, classes, methods). Compass only deals with what is specific to Symfony.
 
-![Route completion in Twig](docs/images/route-completion.png)
+![Completing a route, its parameter and an entity property in Twig, then jumping to the controller](docs/images/demo.gif)
 
 ## Features
 
@@ -30,13 +30,13 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - CodeLens above controller actions: methods, path and number of usages.
 - **Who can access this page?** A second CodeLens shows the firewall, the first matching `access_control` rule,
   `#[IsGranted]` on the class and the method, and `denyAccessUnlessGranted()` calls:
-  `🔒 ROLE_EDITOR ou IS_AUTHENTICATED_FULLY · pare-feu main`, `🔓 public`, or `🔓 sécurité désactivée`.
+  `🔒 ROLE_EDITOR or IS_AUTHENTICATED_FULLY · firewall main`, `🔓 public`, or `🔓 security disabled`.
   Click it to see the rules involved. Hovering a role shows the roles it includes and the roles that grant it.
 - **`Symfony: Go to route from URL`**: paste a URL (`https://localhost:8000/blog/42/edit?x=1`, `/contact`,
   `POST /contact`) and jump to the controller action. Routes are matched like Symfony does (requirements,
   optional parameters, HTTP methods, trailing slash redirects), in the router's order when `debug:router` ran.
 
-![CodeLens on controller actions](docs/images/codelens.png)
+![CodeLens on controller actions: route, usages and who can access the page](docs/images/codelens.png)
 
 ### Twig
 
@@ -52,8 +52,9 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Symfony UX Twig components: `<twig:Alert>`, `component('…')`, `{% component %}` and their props, with a hover
   showing the class, template and props.
 - CodeLens at the top of a template: number of usages and the controller actions that render it
-  (`rendu par HomeController::about · GET /about`).
+  (`rendered by HomeController::about · GET /about`).
 
+![Properties of an entity in a Twig template](docs/images/twig-properties.png)
 ![Twig filters with signatures](docs/images/twig-filters.png)
 ![Quick fix: create the missing template](docs/images/quick-fix.png)
 
@@ -72,6 +73,8 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
   each key. Double-click a cell to edit it: only the value changes in the catalogue (the YAML scalar or the
   XLIFF `<target>`), a missing key is added, a missing catalogue is created, and the file is saved for you.
 
+![Translation manager: every key in every locale](docs/images/translations.png)
+
 ### Doctrine and forms
 
 - Entity fields in `findBy()` criteria, QueryBuilder DQL (`->andWhere('p.name = :n')`) and full DQL
@@ -88,6 +91,14 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 - Event names in `#[AsEventListener]`, `getSubscribedEvents()` and service tags, with their listeners.
 
 ![Environment variables in YAML](docs/images/env-completion.png)
+
+### Stimulus and Live Components
+
+- **Stimulus** in your templates: `data-action="click->hello#greet"`, `data-hello-target`, and the `data-hello-…-value`,
+  `-class` and `-outlet` attributes, read from the controller (JavaScript or TypeScript). Also in `stimulus_action()`,
+  `stimulus_target()` and the values of `stimulus_controller()`. Completion, go to definition and hover.
+- **Live Components**, in the component's template: `data-model` (writable `#[LiveProp]`, with paths such as
+  `product.name`), `data-live-action-param` and `live_action()` (`#[LiveAction]`), and the parameters of `#[LiveArg]`.
 
 ### Bundle configuration
 
@@ -126,8 +137,11 @@ It works alongside a PHP extension such as Intelephense, which keeps handling ge
 ## Requirements
 
 - VS Code 1.91 or later.
-- A Symfony 6.4 or 7.x project (PHP 8.2+). Routes may be declared with attributes, YAML or XML.
+- A Symfony 6.4, 7.x or 8.x project (PHP 8.2+). Routes may be declared with attributes, YAML or XML
+  (Symfony 8 itself no longer loads XML routes).
 - Optional: PHP (locally or in Docker) to run `bin/console`. Without it, Compass relies on static analysis only.
+
+New to Compass? Run **`Welcome: Open Walkthrough…`** and pick “Get started with Compass for Symfony”.
 
 ## How it works
 
@@ -209,9 +223,11 @@ and tells you which setting to change.
   JSON catalogues are shown but cannot be edited.
 - Bundle options: shortcuts handled by Symfony's own normalization are accepted (singular forms, named rate
   limiters or locks), so a few mistakes in them may go unreported.
+- Stimulus and Live Components: members inherited from a parent class or added by a trait are not listed, and
+  unknown names are not reported.
 - Rename does not move template files, and does not rename keys built from variables or nested YAML keys
   whose parent would change (only the last segment can be renamed).
-- Messages and diagnostics are currently in French.
+- Messages are available in English and French only; command titles are always in English.
 
 ## Development
 

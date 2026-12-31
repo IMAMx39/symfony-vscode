@@ -5,6 +5,7 @@
 
 import path from 'node:path';
 import { type CodeAction, CodeActionKind, type Diagnostic, type TextEdit } from 'vscode-languageserver';
+import { t } from '../i18n';
 import { type TemplateIndex, normalizeTemplateName, templateNamespace } from '../index/templateIndex';
 import type { TranslationIndex } from '../index/translationIndex';
 import { pathToUri } from '../project/uri';
@@ -36,7 +37,7 @@ export function createTemplateAction(ctx: TemplateActionContext, rawName: string
   if (!root) return undefined;
   const file = path.join(root.dir, ...rest.split('/'));
   return {
-    title: `Créer le template « ${relative(ctx.projectRoot, file)} »`,
+    title: t('Create template "{0}"', relative(ctx.projectRoot, file)),
     kind: CodeActionKind.QuickFix,
     diagnostics: [diagnostic],
     isPreferred: true,
@@ -87,7 +88,7 @@ export async function addTranslationActions(
     const at = positionAt(text, insertion.offset);
     const edit: TextEdit = { range: { start: at, end: at }, newText: insertion.text };
     actions.push({
-      title: `Ajouter « ${key} » à ${relative(ctx.projectRoot, file)}`,
+      title: t('Add "{0}" to {1}', key, relative(ctx.projectRoot, file)),
       kind: CodeActionKind.QuickFix,
       diagnostics: [diagnostic],
       ...(actions.length === 0 ? { isPreferred: true } : {}),
@@ -102,7 +103,7 @@ export async function addTranslationActions(
   const insertion = yamlInsertion('', key, untranslated(key));
   return [
     {
-      title: `Créer ${relative(ctx.projectRoot, file)} avec « ${key} »`,
+      title: t('Create {0} with "{1}"', relative(ctx.projectRoot, file), key),
       kind: CodeActionKind.QuickFix,
       diagnostics: [diagnostic],
       isPreferred: true,

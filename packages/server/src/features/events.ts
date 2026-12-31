@@ -5,6 +5,7 @@
 // Requêtes : parsing/queries/{php/event-name,yaml/event-key}.scm.
 
 import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { pathToUri } from '../project/uri';
 import type { EventInfo } from '../sources/events/events';
@@ -34,9 +35,9 @@ const MAX_LISTENERS = 10;
 function documentation(e: EventInfo): string {
   const lines: string[] = [];
   if (e.constant) lines.push(`\`${shortClass(e.constant.split('::')[0]!)}::${e.constant.split('::')[1]}\``);
-  if (e.eventClass) lines.push(`Événement : \`${e.eventClass}\``);
+  if (e.eventClass) lines.push(t('Event: {0}', `\`${e.eventClass}\``));
   if (e.listeners.length > 0) {
-    lines.push('', `Écouteurs (${e.listeners.length}) :`);
+    lines.push('', t('Listeners ({0}):', e.listeners.length));
     for (const l of e.listeners.slice(0, MAX_LISTENERS)) lines.push(`- \`${shortClass(l.service)}::${l.method}\` (${l.priority})`);
     if (e.listeners.length > MAX_LISTENERS) lines.push('- …');
   }

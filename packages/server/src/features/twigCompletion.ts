@@ -5,6 +5,7 @@
 
 import path from 'node:path';
 import { type CompletionItem, CompletionItemKind, type MarkupContent, MarkupKind, type Position, type Range } from 'vscode-languageserver';
+import { t } from '../i18n';
 import type { ParsedDocument } from '../parsing/documents';
 import { offsetAt, twigCursorContext } from '../parsing/twigScan';
 import { parseTemplateProps } from '../sources/twig/components';
@@ -16,15 +17,15 @@ import { memberCompletion } from './twigMembers';
 import { type LocalVariableKind, localVariables } from './twigVariables';
 
 /** `|` : filtres. `<twig:` se complète à la frappe du nom (`:` serait trop fréquent dans les hashes). */
-export const TWIG_TRIGGER_CHARACTERS = ['|'];
+export const TWIG_TRIGGER_CHARACTERS = ['|', '#'];
 
-const LOCAL_DETAIL: Record<LocalVariableKind, string> = {
-  set: '{% set %}',
-  for: '{% for %}',
-  loop: 'variable de boucle',
-  import: 'macros importées',
-  'macro-argument': 'argument de macro',
-  macro: 'macro importée',
+const LOCAL_DETAIL: Record<LocalVariableKind, () => string> = {
+  set: () => '{% set %}',
+  for: () => '{% for %}',
+  loop: () => t('loop variable'),
+  import: () => t('imported macros'),
+  'macro-argument': () => t('macro argument'),
+  macro: () => t('imported macro'),
 };
 
 export interface TemplateVariableCandidate {
@@ -68,7 +69,7 @@ export function visibleVariables(ctx: TwigContext, doc: ParsedDocument, offset: 
   };
   const scope = localVariables(doc, offset);
   for (const v of scope.variables) {
-    add({ name: v.name, detail: LOCAL_DETAIL[v.kind], kind: v.kind === 'macro' ? CompletionItemKind.Function : CompletionItemKind.Variable });
+    add({ name: v.name, detail: LOCAL_DETAIL[v.kind](), kind: v.kind === 'macro' ? CompletionItemKind.Function : CompletionItemKind.Variable });
   }
   if (!scope.inMacro) {
     const names = documentTemplateNames(ctx, doc);
@@ -86,7 +87,7 @@ export function visibleVariables(ctx: TwigContext, doc: ParsedDocument, offset: 
       const list = [...files].sort();
       add({
         name,
-        detail: `transmise par ${list[0]}${list.length > 1 ? ` (+${list.length - 1})` : ''}`,
+        detail: `${t('passed by {0}', list[0]!)}${list.length > 1 ? ` (+${list.length - 1})` : ''}`,
         documentation: list.map((f) => `- ${f}`).join('\n'),
         kind: CompletionItemKind.Variable,
       });
@@ -95,12 +96,12 @@ export function visibleVariables(ctx: TwigContext, doc: ParsedDocument, offset: 
       const component = ctx.components.forTemplate(name);
       if (!component) continue;
       const props = component.class ? component.class.props : doc.path ? parseTemplateProps(doc.path, doc.text) : [];
-      for (const p of props) add({ name: p.name, detail: `prop de ${component.name}`, kind: CompletionItemKind.Property });
+      for (const p of props) add({ name: p.name, detail: t('prop of {0}', component.name), kind: CompletionItemKind.Property });
       if (component.class) add({ name: 'this', detail: component.class.fqcn, kind: CompletionItemKind.Variable });
       add({ name: 'attributes', detail: 'ComponentAttributes', kind: CompletionItemKind.Variable });
     }
   }
-  for (const name of ctx.globals) add({ name, detail: name === 'app' ? 'Symfony\\Bridge\\Twig\\AppVariable' : 'globale (twig.globals)', kind: CompletionItemKind.Variable });
+  for (const name of ctx.globals) add({ name, detail: name === 'app' ? 'Symfony\\Bridge\\Twig\\AppVariable' : t('global (twig.globals)'), kind: CompletionItemKind.Variable });
   return [...byName.values()];
 }
 

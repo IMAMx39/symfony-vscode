@@ -128,10 +128,11 @@ function startServer(settings: Record<string, unknown> = { executor: 'local' }):
   return session;
 }
 
-async function initialize(s: Session, folder: string, initializationOptions?: unknown): Promise<void> {
+async function initialize(s: Session, folder: string, initializationOptions?: unknown, locale = 'fr'): Promise<void> {
   const uri = pathToUri(folder);
   const params: InitializeParams = {
     processId: process.pid,
+    locale,
     rootUri: uri,
     workspaceFolders: [{ uri, name: path.basename(folder) }],
     capabilities: {
@@ -186,6 +187,17 @@ describe('serveur LSP (bundle)', () => {
 
   it('le bundle existe (lancer `npm run build`)', () => {
     expect(existsSync(serverJs)).toBe(true);
+  });
+
+  it('répond en anglais par défaut (locale du client)', async () => {
+    session = startServer();
+    await initialize(session, fixtureRoot, undefined, 'en');
+    await session.waitForLog(/Templates indexed: \d+ templates/);
+    const status = await session.connection.sendRequest(ExecuteCommandRequest.type, { command: 'symfony.status' });
+    expect(status).toContain('Server memory:');
+    const uri = await open(session, path.join(fixtureRoot, 'templates/en.html.twig'), 'twig', "{{ include('nope.html.twig') }}");
+    const diagnostics = await session.waitForDiagnostics(uri, (d) => d.length > 0);
+    expect(diagnostics[0]!.message).toBe('Template not found: "nope.html.twig"');
   });
 
   it('logue « Symfony project detected » et initialise tree-sitter sur la fixture', async () => {
@@ -804,11 +816,32 @@ describe('serveur LSP : Twig avancé (jalon 9)', () => {
     );
     expect(await completionLabels(s, uri, 1, 9)).toEqual(['title', 'body']);
     expect(await completionLabels(s, uri, 2, 9)).toEqual(expect.arrayContaining(['price', 'upper', 'excerpt']));
-    expect(await completionLabels(s, uri, 3, 8)).toEqual(['Alert', 'Button:Primary', 'card']);
+    expect(await completionLabels(s, uri, 3, 8)).toEqual(['Alert', 'Button:Primary', 'ProductSearch', 'card']);
     expect(await completionLabels(s, uri, 4, 3)).toEqual(expect.arrayContaining(['app', 'greeting']));
     const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line: 2, character: 11 } });
     const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
     expect(links.map((l) => path.relative(fixtureRoot, uriToPath(l.targetUri)).split(path.sep).join('/'))).toEqual(['src/Twig/AppExtension.php']);
+  });
+
+  it('Stimulus et Live Components : complétion, définition et survol', async () => {
+    const s = startServer();
+    session = s;
+    await initialize(s, fixtureRoot);
+    await s.waitForLog(/Indexing complete/);
+    const uri = await open(
+      s,
+      path.join(fixtureRoot, 'templates/components/ProductSearch.html.twig'),
+      'twig',
+      '<b data-action="click->"></b>\n<i data-model="query" data-hello-target=""></i>\n<b data-live-action-param=""></b>',
+    );
+    expect(await completionLabels(s, uri, 0, 23)).toEqual(expect.arrayContaining(['live#action', 'hello#greet']));
+    expect(await completionLabels(s, uri, 1, 41)).toEqual(['name', 'output']);
+    expect(await completionLabels(s, uri, 2, 27)).toEqual(['save', 'select']);
+    const def = await s.connection.sendRequest(DefinitionRequest.type, { textDocument: { uri }, position: { line: 1, character: 17 } });
+    const links = (Array.isArray(def) ? def : []) as Array<{ targetUri: string }>;
+    expect(links.map((l) => path.basename(uriToPath(l.targetUri)))).toEqual(['ProductSearch.php']);
+    const hover = await s.connection.sendRequest(HoverRequest.type, { textDocument: { uri }, position: { line: 1, character: 17 } });
+    expect((hover?.contents as MarkupContent).value).toContain('ProductSearch::$query');
   });
 });
 
@@ -1047,7 +1080,7 @@ describe('serveur LSP : clés de configuration (jalon 15)', () => {
     const s = startServer();
     session = s;
     await initialize(s, fixtureRoot);
-    await s.waitForLog(/Config reference indexed: 6 extensions \(reference\)/);
+    await s.waitForLog(/Config reference indexed: 7 extensions \(reference\)/);
     const file = path.join(fixtureRoot, 'config/packages/framework.yaml');
     const text = 'framework:\n    secrett: x\n    http_cache:\n        trace_level: short\n    \n';
     const uri = await open(s, file, 'yaml', text);

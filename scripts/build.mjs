@@ -61,6 +61,9 @@ const common = {
   target: 'node20',
   format: 'cjs',
   sourcemap: true,
+  // Noms de fonctions gardés : les piles d'erreur des rapports d'utilisateurs restent lisibles (pas de .map dans le .vsix).
+  minify: !watch,
+  keepNames: true,
   logLevel: 'warning',
 };
 

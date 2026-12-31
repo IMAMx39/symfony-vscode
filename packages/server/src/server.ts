@@ -38,8 +38,10 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import { setLocale, t } from './i18n';
 import { runConsole } from './console/executor';
 import { assetCompletion, assetDefinition } from './features/assets';
+import { type StimulusContext, stimulusCompletion, stimulusDefinition, stimulusHover } from './features/stimulus';
 import { addTranslationActions, createTemplateAction } from './features/codeActions';
 import { symfonyCodeLenses } from './features/codeLens';
 import { type ConfigKeyContext, configDiagnostics, configKeyCompletion, configKeyDefinition, configKeyHover } from './features/configKeys';
@@ -152,6 +154,7 @@ function errorMessage(err: unknown): string {
 // Cycle de vie
 
 connection.onInitialize((params: InitializeParams): InitializeResult => {
+  setLocale(params.locale);
   const caps = params.capabilities;
   state.supportsConfiguration = caps.workspace?.configuration === true;
   state.supportsConfigurationRegistration = caps.workspace?.didChangeConfiguration?.dynamicRegistration === true;
@@ -759,14 +762,14 @@ async function setTranslationCommand(input: unknown): Promise<SetTranslationResu
   const request = (input ?? {}) as Partial<TranslationEditRequest> & { project?: unknown };
   const { domain, locale, key, value } = request;
   if (typeof domain !== 'string' || typeof locale !== 'string' || typeof key !== 'string' || typeof value !== 'string') {
-    return { applied: false, error: 'Arguments attendus : { project, domain, locale, key, value }' };
+    return { applied: false, error: t('Expected arguments: { project, domain, locale, key, value }') };
   }
   const project = [...state.projects.values()].find((p) => p.root === request.project) ?? (state.projects.size === 1 ? [...state.projects.values()][0] : undefined);
-  if (!project) return { applied: false, error: 'Projet Symfony inconnu' };
-  if (!project.translationsReady) return { applied: false, error: 'Index des traductions en cours de construction' };
+  if (!project) return { applied: false, error: t('Unknown Symfony project') };
+  if (!project.translationsReady) return { applied: false, error: t('The translation index is still being built') };
   const result = await translationEdit(translationTableContext(project), { domain, locale, key, value }, readText);
   if ('error' in result) return { applied: false, error: result.error };
-  const { applied, failureReason } = await connection.workspace.applyEdit({ label: `Traduction ${domain}/${locale} : ${key}`, edit: result.edit });
+  const { applied, failureReason } = await connection.workspace.applyEdit({ label: t('Translation {0}/{1}: {2}', domain, locale, key), edit: result.edit });
   return { applied, uri: pathToUri(result.file), created: result.created, ...(failureReason ? { error: failureReason } : {}) };
 }
 
@@ -811,7 +814,7 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
       try {
         await runConsole(project.settings, project.root, ['cache:warmup', '--no-interaction'], { timeoutMs: 300_000 });
       } catch (err) {
-        warmup = ` (cache:warmup a échoué : ${errorMessage(err).split('\n')[0]})`;
+        warmup = ` (${t('cache:warmup failed: {0}', errorMessage(err).split('\n')[0]!)})`;
         connection.console.warn(`cache:warmup failed for ${project.root}: ${errorMessage(err)}`);
       }
     }
@@ -820,15 +823,22 @@ connection.onExecuteCommand(async ({ command, arguments: args }) => {
     await track(project, indexRoutes(project, { console: state.consoleAllowed ? 'always' : 'never' }));
     await track(project, indexUsages(project));
     await track(project, indexConfig(project, 'refresh'));
-    const source = project.hasConsoleRoutes ? 'debug:router' : 'analyse statique';
+    const source = project.hasConsoleRoutes ? 'debug:router' : t('static analysis');
     summaries.push(
-      `${project.routes.size} routes (${source}), ${project.templates.size} templates, ${project.services.serviceCount} services, ` +
-        `${project.translations.size} clés de traduction, ${project.entities.size} entités${warmup}`,
+      t(
+        '{0} routes ({1}), {2} templates, {3} services, {4} translation keys, {5} entities',
+        project.routes.size,
+        source,
+        project.templates.size,
+        project.services.serviceCount,
+        project.translations.size,
+        project.entities.size,
+      ) + warmup,
     );
   }
   const message = summaries.length
-    ? `Index Symfony rafraîchi : ${summaries.join(' ; ')}.${state.consoleAllowed ? '' : ' Dossier non approuvé : bin/console non exécuté.'}`
-    : 'Aucun projet Symfony détecté.';
+    ? `${t('Symfony index refreshed: {0}.', summaries.join(' ; '))}${state.consoleAllowed ? '' : ` ${t('Untrusted folder: bin/console was not run.')}`}`
+    : t('No Symfony project detected.');
   void connection.window.showInformationMessage(message);
   return message;
 });
@@ -1011,12 +1021,21 @@ function withSymfony<T>(fn: (ctx: SymfonyContext, doc: ParsedDocument, position:
   };
 }
 
+function withStimulus<T>(fn: (ctx: StimulusContext, doc: ParsedDocument, position: Position) => Promise<T | null>): Provider<T> {
+  return (doc, position) => {
+    const twig = twigContextFor(doc);
+    const symfony = twig ? symfonyContextFor(doc) : undefined;
+    return twig && symfony ? fn({ ...twig, assets: symfony.assets }, doc, position) : null;
+  };
+}
+
 // Jalon 10 en tête : `%env(…)%` passe avant les `%paramètres%`, asset('…') et is_granted('…') avant Twig.
 const completionProviders: Array<Provider<CompletionItem[]>> = [
   withSymfony(envCompletion),
   withSymfony(roleCompletion),
   withSymfony(eventCompletion),
   withSymfony(assetCompletion),
+  withStimulus(stimulusCompletion),
   withConfig(configKeyCompletion),
   withTemplates(templateCompletion),
   withRoutes(routeCompletion),
@@ -1032,6 +1051,7 @@ const definitionProviders: Array<Provider<LocationLink[]>> = [
   withSymfony(roleDefinition),
   withSymfony(eventDefinition),
   withSymfony(assetDefinition),
+  withStimulus(stimulusDefinition),
   withTemplates(templateDefinition),
   withRoutes(routeDefinition),
   withServices(serviceDefinition),
@@ -1050,6 +1070,7 @@ const hoverProviders: Array<Provider<Hover>> = [
   withConfig(configKeyHover),
   withSymfony(envHover),
   withSymfony(eventHover),
+  withStimulus(stimulusHover),
   withTwig(componentHover),
   withTwig(twigCallableHover),
   withTwig(twigHover),
@@ -1165,7 +1186,9 @@ connection.onRenameRequest(async ({ textDocument, position, newName }): Promise<
   if (result.skipped > 0) {
     const n = result.skipped;
     void connection.window.showInformationMessage(
-      `${n} usage${n > 1 ? 's' : ''} de domaine inconnu (variable) non renommé${n > 1 ? 's' : ''} : à vérifier à la main.`,
+      n === 1
+        ? t('1 usage with an unknown (variable) domain was not renamed: check it by hand.')
+        : t('{0} usages with an unknown (variable) domain were not renamed: check them by hand.', n),
     );
   }
   return result.edit;

@@ -11,7 +11,7 @@ import { parse } from 'yaml';
 import type { SourceLocation } from '../../index/routeIndex';
 import type { Parsers } from '../../parsing/parsers';
 import { isStringNode, stringNodeReference } from '../../parsing/stringReferences';
-import { argument, phpArguments } from '../php/phpArguments';
+import { argument, arrayElements, phpArguments } from '../php/phpArguments';
 import { fileScope } from '../php/phpNames';
 
 export const UX_TWIG_COMPONENT = 'symfony/ux-twig-component';
@@ -37,6 +37,22 @@ export interface ComponentProp {
   location?: SourceLocation;
 }
 
+/** `#[LiveProp]` : modifiable depuis le navigateur (`data-model`) si `writable`. */
+export interface LiveProp extends ComponentProp {
+  type?: string;
+  /** Nom côté navigateur (`fieldName`), sinon celui de la propriété. */
+  field: string;
+  /** La propriété elle-même est modifiable. */
+  writable: boolean;
+  /** Chemins modifiables (`writable: ['title']` → `post.title`). */
+  paths: string[];
+}
+
+/** `#[LiveAction]` et ses arguments `#[LiveArg]` (noms côté navigateur). */
+export interface LiveAction extends ComponentProp {
+  args: string[];
+}
+
 export interface ComponentClass {
   fqcn: string;
   /** Nom explicite de l'attribut. */
@@ -46,6 +62,8 @@ export interface ComponentClass {
   location: SourceLocation;
   /** Propriétés publiques (exposées au template et réglables depuis `<twig:X prop="…">`). */
   props: ComponentProp[];
+  /** `#[AsLiveComponent]` : propriétés et actions déclarées dans la classe (ni traits, ni parents). */
+  live?: { props: LiveProp[]; actions: LiveAction[] };
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -131,6 +149,68 @@ function publicProps(file: string, cls: Node): ComponentProp[] {
   return props;
 }
 
+function memberAttribute(member: Node, name: string): Node | undefined {
+  const suffix = new RegExp(`(^|\\\\)${name}$`);
+  return (
+    member
+      .childForFieldName('attributes')
+      ?.descendantsOfType('attribute')
+      .find((a) => suffix.test(a?.namedChildren[0]?.text ?? '')) ?? undefined
+  );
+}
+
+function liveProp(file: string, member: Node, nameNode: Node): LiveProp | undefined {
+  const attr = memberAttribute(member, 'LiveProp');
+  if (!attr) return undefined;
+  const args = phpArguments(attr.childForFieldName('parameters'));
+  const writable = argument(args, 0, 'writable');
+  const name = nameNode.text.replace(/^\$/, '');
+  const field = staticString(args.named.get('fieldName'));
+  const paths: string[] = [];
+  let self = writable?.text.toLowerCase() === 'true';
+  for (const { value } of arrayElements(writable)) {
+    const path = staticString(value);
+    if (path === '@identity' || value?.text.endsWith('LiveProp::IDENTITY')) self = true;
+    else if (path !== undefined) paths.push(path);
+  }
+  const type = member.childForFieldName('type')?.text;
+  // `fieldName: 'getX()'` : nom calculé à l'exécution, inconnu ici.
+  return { name, location: nodeLocation(file, nameNode), ...(type ? { type } : {}), field: field && !field.endsWith('()') ? field : name, writable: self, paths };
+}
+
+function liveMembers(file: string, cls: Node): { props: LiveProp[]; actions: LiveAction[] } {
+  const props: LiveProp[] = [];
+  const actions: LiveAction[] = [];
+  for (const member of cls.childForFieldName('body')?.namedChildren ?? []) {
+    if (member?.type === 'property_declaration') {
+      for (const element of member.namedChildren) {
+        const name = element?.type === 'property_element' ? element.childForFieldName('name') : undefined;
+        const prop = name ? liveProp(file, member, name) : undefined;
+        if (prop) props.push(prop);
+      }
+    } else if (member?.type === 'method_declaration') {
+      const name = member.childForFieldName('name');
+      if (!name) continue;
+      const params = member.childForFieldName('parameters')?.namedChildren ?? [];
+      for (const param of params) {
+        const paramName = param?.type === 'property_promotion_parameter' ? param.childForFieldName('name') : undefined;
+        const prop = param && paramName ? liveProp(file, param, paramName) : undefined;
+        if (prop) props.push(prop);
+      }
+      if (!memberAttribute(member, 'LiveAction')) continue;
+      const args: string[] = [];
+      for (const param of params) {
+        const attr = param ? memberAttribute(param, 'LiveArg') : undefined;
+        const paramName = param?.childForFieldName('name')?.text.replace(/^\$/, '');
+        if (!attr || !paramName) continue;
+        args.push(staticString(argument(phpArguments(attr.childForFieldName('parameters')), 0, 'name')) ?? paramName);
+      }
+      actions.push({ name: name.text, location: nodeLocation(file, name), args });
+    }
+  }
+  return { props, actions };
+}
+
 /** Classes d'un fichier PHP annotées `#[AsTwigComponent]` ou `#[AsLiveComponent]`. */
 export function parseComponentClasses(parsers: Parsers, file: string, text: string): ComponentClass[] {
   if (!mayDeclareComponent(text)) return [];
@@ -155,6 +235,7 @@ export function parseComponentClasses(parsers: Parsers, file: string, text: stri
         ...(template !== undefined ? { template } : {}),
         location: nodeLocation(file, nameNode),
         props: publicProps(file, cls),
+        ...(/AsLiveComponent$/.test(attr.namedChildren[0]?.text ?? '') ? { live: liveMembers(file, cls) } : {}),
       });
     }
     return out;

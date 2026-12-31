@@ -6,6 +6,7 @@
 
 import { type CompletionItem, CompletionItemKind, type Hover, type LocationLink, MarkupKind, type Position, type Range } from 'vscode-languageserver';
 import type { Node } from 'web-tree-sitter';
+import { t } from '../i18n';
 import type { TwigComponent } from '../index/componentIndex';
 import type { ParsedDocument } from '../parsing/documents';
 import { stringNodeAt, stringNodeReference, unterminatedStringRange } from '../parsing/stringReferences';
@@ -91,7 +92,7 @@ function componentItems(ctx: TwigContext, range: Range): CompletionItem[] {
   return ctx.components.all().map((c) => ({
     label: c.name,
     kind: CompletionItemKind.Class,
-    detail: c.class ? c.class.fqcn : `anonyme — ${c.template}`,
+    detail: c.class ? c.class.fqcn : t('anonymous — {0}', c.template),
     textEdit: { range, newText: c.name },
   }));
 }
@@ -117,7 +118,7 @@ export async function componentCompletion(ctx: TwigContext, doc: ParsedDocument,
   const range = rangeOf(doc.text, tag.attribute.start, tag.attribute.end);
   return props
     .filter((p) => !tag.present.has(p.name))
-    .map((p) => ({ label: p.name, kind: CompletionItemKind.Property, detail: `prop de ${component.name}`, textEdit: { range, newText: p.name } }));
+    .map((p) => ({ label: p.name, kind: CompletionItemKind.Property, detail: t('prop of {0}', component.name), textEdit: { range, newText: p.name } }));
 }
 
 function componentLinks(ctx: TwigContext, component: TwigComponent, origin: Range): LocationLink[] {
@@ -169,9 +170,9 @@ export async function componentHover(ctx: TwigContext, doc: ParsedDocument, posi
   if (!found?.component) return null;
   const { component } = found;
   const { props } = await componentProps(ctx, component);
-  const lines = [`**${component.name}** (composant)`, ''];
-  lines.push(component.class ? `Classe : \`${component.class.fqcn}\`` : 'Composant anonyme');
-  lines.push('', `Template : \`${component.template}\``);
-  if (props.length > 0) lines.push('', `Props : ${props.map((p) => `\`${p.name}\``).join(', ')}`);
+  const lines = [`**${component.name}** (${t('component')})`, ''];
+  lines.push(component.class ? t('Class: {0}', `\`${component.class.fqcn}\``) : t('Anonymous component'));
+  lines.push('', t('Template: {0}', `\`${component.template}\``));
+  if (props.length > 0) lines.push('', t('Props: {0}', props.map((p) => `\`${p.name}\``).join(', ')));
   return { contents: { kind: MarkupKind.Markdown, value: lines.join('\n') }, range: found.range };
 }

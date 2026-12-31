@@ -215,16 +215,17 @@ describe('composants Symfony UX', () => {
     expect(items?.map((i) => [i.label, i.detail])).toEqual([
       ['Alert', 'App\\Twig\\Components\\Alert'],
       ['Button:Primary', 'anonyme — components/Button/Primary.html.twig'],
+      ['ProductSearch', 'App\\Twig\\Components\\ProductSearch'],
       ['card', 'anonyme — components/card.html.twig'],
     ]);
     const edit = (await complete('templates/x/new.html.twig', '<twig:Al|ert />'))?.[0]?.textEdit;
     expect(edit && 'range' in edit ? edit.range : undefined).toEqual({ start: { line: 0, character: 6 }, end: { line: 0, character: 11 } });
-    expect(await labels('templates/x/new.html.twig', '</twig:|')).toHaveLength(3);
+    expect(await labels('templates/x/new.html.twig', '</twig:|')).toHaveLength(4);
   });
 
   it("component('…') et {% component '…' %}", async () => {
-    expect(await labels('templates/x/new.html.twig', "{{ component('|') }}")).toEqual(['Alert', 'Button:Primary', 'card']);
-    expect(await labels('templates/x/new.html.twig', "{% component 'B|")).toHaveLength(3);
+    expect(await labels('templates/x/new.html.twig', "{{ component('|') }}")).toEqual(['Alert', 'Button:Primary', 'ProductSearch', 'card']);
+    expect(await labels('templates/x/new.html.twig', "{% component 'B|")).toHaveLength(4);
   });
 
   it('props dans <twig:X …> : sauf celles déjà écrites, jamais dans une valeur', async () => {
