@@ -200,7 +200,7 @@ Chaque jalon doit compiler, passer les tests et être utilisable seul. **Ne pas 
 - [x] Page de bienvenue (walkthrough) : console, Docker, Workspace Trust.
 - [x] README : GIF et captures des points forts.
 - [x] CHANGELOG ; version 0.3.0.
-- [ ] **Acceptation** : vérification manuelle dans l'Extension Host, publication.
+- [x] **Acceptation** : vérification manuelle dans l'Extension Host (fait), publication.
 
 ## Décisions techniques
 
